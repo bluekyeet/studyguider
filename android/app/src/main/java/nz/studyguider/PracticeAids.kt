@@ -30,9 +30,9 @@ private suspend fun hintRequest(base: String, token: String, path: String, body:
             c.setRequestProperty("Content-Type", "application/json")
             c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
         }
-        val ok = c.responseCode in 200..299
+        val ok = c.httpStatus() in 200..299
         val text = (if (ok) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
-        if (!ok) throw IllegalStateException(runCatching { JSONObject(text).optString("detail") }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Request failed (${c.responseCode})")
+        if (!ok) throw IllegalStateException(runCatching { JSONObject(text).optString("detail") }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Request failed (${c.httpStatus()})")
         JSONObject(text)
     } finally { c.disconnect() }
 }

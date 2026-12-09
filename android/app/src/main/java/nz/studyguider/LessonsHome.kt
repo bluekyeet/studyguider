@@ -28,7 +28,7 @@ private suspend fun api(base: String, token: String, path: String, post: Boolean
         connection.readTimeout = if (post) 200000 else 20000
         connection.requestMethod = if (post) "POST" else "GET"
         connection.setRequestProperty("Authorization", "Bearer $token")
-        val status = connection.responseCode
+        val status = connection.httpStatus()
         val text = (if (status in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
         if (status !in 200..299) throw IllegalStateException(runCatching { JSONObject(text).optString("detail") }.getOrDefault("").ifBlank { "Request failed ($status)" })
         text
@@ -45,7 +45,7 @@ private suspend fun generateLesson(base: String, token: String, topicId: Long, r
         connection.setRequestProperty("Authorization", "Bearer $token")
         // Retrying the same attempt returns the lesson already saved instead of making a second one.
         connection.setRequestProperty("Idempotency-Key", requestKey)
-        val status = connection.responseCode
+        val status = connection.httpStatus()
         if (status !in 200..299) {
             val text = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
             throw IllegalStateException(runCatching { JSONObject(text).optString("detail") }.getOrDefault("").ifBlank { "Request failed ($status)" })

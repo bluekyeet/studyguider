@@ -32,8 +32,8 @@ private suspend fun examMenuRequest(base: String, token: String, path: String, b
             c.requestMethod = "POST"; c.doOutput = true; c.setRequestProperty("Content-Type", "application/json")
             c.outputStream.use { it.write(body.toString().toByteArray()) }
         }
-        val text = (if (c.responseCode in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
-        if (c.responseCode !in 200..299) throw IllegalStateException(runCatching { JSONObject(text).optString("detail") }.getOrDefault(text))
+        val text = (if (c.httpStatus() in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+        if (c.httpStatus() !in 200..299) throw IllegalStateException(runCatching { JSONObject(text).optString("detail") }.getOrDefault(text))
         text
     } finally { c.disconnect() }
 }
@@ -44,7 +44,7 @@ private suspend fun loadExamList(base: String, token: String): List<ExamSummary>
         connection.connectTimeout = 10000
         connection.readTimeout = 20000
         connection.setRequestProperty("Authorization", "Bearer $token")
-        val status = connection.responseCode
+        val status = connection.httpStatus()
         val text = (if (status in 200..299) connection.inputStream else connection.errorStream)
             ?.bufferedReader()?.use { it.readText() }.orEmpty()
         if (status !in 200..299) throw IllegalStateException("Request failed ($status): $text")

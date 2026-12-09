@@ -36,7 +36,7 @@ private suspend fun examRequest(base: String, token: String, path: String, answe
             connection.doOutput = true
             connection.outputStream.use { it.write((if (feedback) JSONObject().put("second_review", false) else JSONObject().put("answer", answer).put("revision", revision).put("scan_revision", scanRevision)).toString().toByteArray(Charsets.UTF_8)) }
         }
-        val status = connection.responseCode
+        val status = connection.httpStatus()
         val text = (if (status in 200..299) connection.inputStream else connection.errorStream)
             ?.bufferedReader()?.use { it.readText() }.orEmpty()
         if (status !in 200..299) throw IllegalStateException("Request failed ($status): $text")
@@ -80,7 +80,7 @@ fun ExamScreen(base: String, token: String, examId: Long, onOpenSource: (String,
                     val c = URL(base.trimEnd('/') + "/exams/$examId/print").openConnection() as HttpURLConnection
                     try {
                         c.connectTimeout = 10000; c.readTimeout = 30000; c.setRequestProperty("Authorization", "Bearer $token")
-                        if (c.responseCode !in 200..299) throw IllegalStateException("PDF export failed (${c.responseCode})")
+                        if (c.httpStatus() !in 200..299) throw IllegalStateException("PDF export failed (${c.httpStatus()})")
                         context.contentResolver.openOutputStream(uri)?.use { out -> c.inputStream.use { it.copyTo(out) } } ?: throw IllegalStateException("Cannot save PDF")
                     } finally { c.disconnect() }
                 }
@@ -114,7 +114,7 @@ fun ExamScreen(base: String, token: String, examId: Long, onOpenSource: (String,
                             }
                             it.write("--$boundary--\r\n".toByteArray())
                         }
-                        if (c.responseCode !in 200..299) throw IllegalStateException("Scan failed (${c.responseCode})")
+                        if (c.httpStatus() !in 200..299) throw IllegalStateException("Scan failed (${c.httpStatus()})")
                         JSONObject(c.inputStream.bufferedReader().use { it.readText() })
                     } finally { c.disconnect() }
                 }
@@ -217,7 +217,7 @@ fun ExamScreen(base: String, token: String, examId: Long, onOpenSource: (String,
                                         c.connectTimeout = 10000; c.readTimeout = 20000; c.requestMethod = "PUT"; c.doOutput = true
                                         c.setRequestProperty("Authorization", "Bearer $token"); c.setRequestProperty("Content-Type", "application/json")
                                         c.outputStream.use { it.write(JSONObject().put("answer_mode", mode).toString().toByteArray()) }
-                                        if (c.responseCode !in 200..299) throw IllegalStateException("Could not change answer mode (${c.responseCode})")
+                                        if (c.httpStatus() !in 200..299) throw IllegalStateException("Could not change answer mode (${c.httpStatus()})")
                                     } finally { c.disconnect() }
                                 }
                                 answerMode = mode
@@ -520,7 +520,7 @@ internal fun ExamOverride(base: String, token: String, examId: Long, questionId:
                             c.connectTimeout = 10000; c.readTimeout = 20000; c.requestMethod = "PUT"; c.doOutput = true
                             c.setRequestProperty("Authorization", "Bearer $token"); c.setRequestProperty("Content-Type", "application/json")
                             c.outputStream.use { it.write(JSONObject().put("outcome", outcome).put("note", note).toString().toByteArray(Charsets.UTF_8)) }
-                            val status = c.responseCode
+                            val status = c.httpStatus()
                             check(status in 200..299) { "Override save failed ($status). Your note is retained." }
                         } finally { c.disconnect() }
                     }

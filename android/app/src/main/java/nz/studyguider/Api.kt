@@ -1,6 +1,7 @@
 package nz.studyguider
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -67,7 +68,7 @@ class Api(val base: String, val token: String) {
     }
 
     private fun read(connection: HttpURLConnection): String {
-        val status = connection.responseCode
+        val status = connection.httpStatus()
         val text = (if (status in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
         if (status !in 200..299) {
             TestReports.recordError(connection.requestMethod, connection.url.path, status, text)
@@ -82,7 +83,7 @@ class Api(val base: String, val token: String) {
         try {
             connection.connectTimeout = 10000; connection.readTimeout = 30000
             connection.setRequestProperty("Authorization", "Bearer $token")
-            val status = connection.responseCode
+            val status = connection.httpStatus()
             if (status !in 200..299) throw ApiError(status, "Request failed ($status)")
             connection.inputStream.use { it.readBytes() }
         } finally { connection.disconnect() }
@@ -90,6 +91,15 @@ class Api(val base: String, val token: String) {
 }
 
 class ApiError(val status: Int, message: String) : IllegalStateException(message)
+
+/**
+ * Set when the server answers 401 to anything but /login: the session has expired or was removed (server/accounts.py), and
+ * there is no refresh, so the app signs out instead of failing every request. Cleared on the next sign-in.
+ */
+object Session { val expired = MutableStateFlow(false) }
+
+/** The response status. Every request reads it through here so a 401 anywhere ends the session. */
+fun HttpURLConnection.httpStatus(): Int = responseCode.also { if (it == 401 && !url.path.endsWith("/login")) Session.expired.value = true }
 
 /** FastAPI's "detail" as one readable line: a string, or the first validation message. */
 fun errorDetail(text: String): String? = runCatching {

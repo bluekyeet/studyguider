@@ -43,7 +43,7 @@ fun SourceScreen(base: String, token: String, resourceId: String, initialPage: I
                         connection.connectTimeout = 10000
                         connection.readTimeout = 60000
                         connection.setRequestProperty("Authorization", "Bearer $token")
-                        val status = connection.responseCode
+                        val status = connection.httpStatus()
                         if (status !in 200..299) throw IllegalStateException("Download failed ($status)")
                         connection.inputStream.use { input -> temporary.outputStream().use { output ->
                             val buffer = ByteArray(65536); var total = 0L

@@ -29,7 +29,7 @@ private suspend fun homeGet(base: String, token: String, path: String): String =
         connection.connectTimeout = 10000
         connection.readTimeout = 20000
         connection.setRequestProperty("Authorization", "Bearer $token")
-        val status = connection.responseCode
+        val status = connection.httpStatus()
         val text = (if (status in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
         if (status !in 200..299) throw IllegalStateException(runCatching { JSONObject(text).optString("detail") }.getOrDefault("").ifBlank { "Request failed ($status)" })
         text

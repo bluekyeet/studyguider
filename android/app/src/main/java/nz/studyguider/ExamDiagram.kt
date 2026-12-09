@@ -47,7 +47,7 @@ fun ExamDiagram(base: String, token: String, examId: Long, questionId: Long, ena
                     it.write("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"diagram.png\"\r\nContent-Type: application/octet-stream\r\n\r\n".toByteArray())
                     it.write(bytes); it.write("\r\n--$boundary--\r\n".toByteArray())
                 }
-                if (c.responseCode !in 200..299) throw IllegalStateException("Diagram upload failed (${c.responseCode})")
+                if (c.httpStatus() !in 200..299) throw IllegalStateException("Diagram upload failed (${c.httpStatus()})")
                 JSONObject(c.inputStream.bufferedReader().use { it.readText() })
             } finally { c.disconnect() }
         }

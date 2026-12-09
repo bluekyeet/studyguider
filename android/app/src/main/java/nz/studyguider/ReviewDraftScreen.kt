@@ -25,7 +25,7 @@ private suspend fun postReviewDraft(base: String, token: String, path: String, b
         connection.setRequestProperty("Content-Type", "application/json")
         connection.doOutput = true
         connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-        val status = connection.responseCode
+        val status = connection.httpStatus()
         val text = (if (status in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
         if (status !in 200..299) throw IllegalStateException("Request failed ($status): $text")
         JSONObject(text)

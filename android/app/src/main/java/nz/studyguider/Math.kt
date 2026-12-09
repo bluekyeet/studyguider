@@ -402,7 +402,7 @@ fun AuthorisedImage(base: String, token: String, path: String, modifier: Modifie
                 val connection = URL(base.trimEnd('/') + path).openConnection() as HttpURLConnection
                 try {
                     connection.setRequestProperty("Authorization", "Bearer $token")
-                    val status = connection.responseCode
+                    val status = connection.httpStatus()
                     if (status !in 200..299) throw IllegalStateException("Image request failed ($status)")
                     connection.inputStream.use { BitmapFactory.decodeStream(it) }
                 } finally { connection.disconnect() }

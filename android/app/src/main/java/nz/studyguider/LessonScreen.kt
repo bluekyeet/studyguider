@@ -39,7 +39,7 @@ private suspend fun requestLesson(base: String, token: String, topicId: Long, qu
         connection.setRequestProperty("Content-Type", "application/json")
         connection.doOutput = true
         connection.outputStream.use { it.write(JSONObject().put("query", query).toString().toByteArray(Charsets.UTF_8)) }
-        val status = connection.responseCode
+        val status = connection.httpStatus()
         val text = (if (status in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
         if (status !in 200..299) throw IllegalStateException("Request failed ($status): $text")
         JSONObject(text)
@@ -52,7 +52,7 @@ private suspend fun requestLessonHistory(base: String, token: String, topicId: L
         connection.connectTimeout = 10000
         connection.readTimeout = 10000
         connection.setRequestProperty("Authorization", "Bearer $token")
-        val status = connection.responseCode
+        val status = connection.httpStatus()
         val text = (if (status in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
         if (status !in 200..299) throw IllegalStateException("Request failed ($status): $text")
         JSONArray(text)
@@ -71,7 +71,7 @@ private suspend fun explainLesson(base: String, token: String, lessonId: Long, q
         if (diagramId != null) body.put("diagram_id", diagramId)
         if (paragraph.isNotEmpty()) body.put("paragraph", paragraph.take(4000))
         connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-        val status = connection.responseCode
+        val status = connection.httpStatus()
         if (status in 200..299 && onText != null) {
             val answer = StringBuilder()
             var done = false
@@ -107,7 +107,7 @@ internal suspend fun saveExplanationNote(base: String, token: String, topicId: L
         connection.setRequestProperty("Authorization", "Bearer $token")
         connection.setRequestProperty("Content-Type", "application/json")
         connection.outputStream.use { it.write(JSONObject().put("content", content).toString().toByteArray(Charsets.UTF_8)) }
-        val status = connection.responseCode
+        val status = connection.httpStatus()
         val text = (if (status in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
         check(status in 200..299) { "Note save failed ($status): $text" }
         JSONObject(text).getLong("id")
@@ -120,7 +120,7 @@ private suspend fun deleteLesson(base: String, token: String, lessonId: Long) = 
         connection.connectTimeout = 10000; connection.readTimeout = 20000
         connection.requestMethod = "DELETE"
         connection.setRequestProperty("Authorization", "Bearer $token")
-        val status = connection.responseCode
+        val status = connection.httpStatus()
         if (status !in 200..299) throw IllegalStateException("Deletion failed ($status)")
     } finally { connection.disconnect() }
 }
@@ -518,7 +518,7 @@ private fun ColumnScope.LessonArticle(base: String, token: String, draft: JSONOb
                                             try {
                                                 c.connectTimeout = 10000; c.readTimeout = 20000; c.requestMethod = "POST"
                                                 c.setRequestProperty("Authorization", "Bearer $token")
-                                                if (c.responseCode !in 200..299) throw IllegalStateException("Could not save completion (${c.responseCode})")
+                                                if (c.httpStatus() !in 200..299) throw IllegalStateException("Could not save completion (${c.httpStatus()})")
                                             } finally { c.disconnect() }
                                         }
                                         onExit()
@@ -617,7 +617,7 @@ private suspend fun lessonDiagrams(base: String, token: String, topicId: Long, l
     try {
         connection.connectTimeout = 10000; connection.readTimeout = 200000
         connection.setRequestProperty("Authorization", "Bearer $token")
-        val status = connection.responseCode
+        val status = connection.httpStatus()
         val text = (if (status in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
         check(status in 200..299) { "Diagram request failed ($status): $text" }
         text
@@ -903,8 +903,8 @@ private suspend fun answerRequest(base: String, token: String, path: String, bod
             c.requestMethod = "PUT"; c.doOutput = true; c.setRequestProperty("Content-Type", "application/json")
             c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
         }
-        if (c.responseCode == 409) throw IllegalStateException("This answer changed on another device. Your local draft is retained.")
-        if (c.responseCode !in 200..299) throw IllegalStateException("Answer request failed (${c.responseCode})")
+        if (c.httpStatus() == 409) throw IllegalStateException("This answer changed on another device. Your local draft is retained.")
+        if (c.httpStatus() !in 200..299) throw IllegalStateException("Answer request failed (${c.httpStatus()})")
         c.inputStream.bufferedReader().use { it.readText() }
     } finally { c.disconnect() }
 }

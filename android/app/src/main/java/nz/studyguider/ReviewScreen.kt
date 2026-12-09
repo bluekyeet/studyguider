@@ -55,7 +55,7 @@ private suspend fun scanPhotos(base: String, token: String, questionId: Long, ur
             }
             it.write("--$boundary--\r\n".toByteArray())
         }
-        val status = connection.responseCode
+        val status = connection.httpStatus()
         val text = (if (status in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
         if (status !in 200..299) throw IllegalStateException(runCatching { JSONObject(text).getString("detail") }.getOrNull() ?: "Could not read the photo ($status)")
         JSONObject(text).getString("transcription")

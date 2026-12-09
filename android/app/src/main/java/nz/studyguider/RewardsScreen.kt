@@ -77,9 +77,9 @@ private suspend fun game(base: String, token: String, path: String, method: Stri
             c.setRequestProperty("Content-Type", "application/json")
             c.outputStream.use { it.write(body.toString().toByteArray()) }
         }
-        val ok = c.responseCode in 200..299
+        val ok = c.httpStatus() in 200..299
         val text = (if (ok) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
-        if (!ok) throw IllegalStateException(runCatching { JSONObject(text).optString("detail") }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Request failed (${c.responseCode})")
+        if (!ok) throw IllegalStateException(runCatching { JSONObject(text).optString("detail") }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Request failed (${c.httpStatus()})")
         JSONObject(text)
     } finally { c.disconnect() }
 }
@@ -109,7 +109,7 @@ private fun Art(base: String, path: String, description: String?, modifier: Modi
         value = try {
             withContext(Dispatchers.IO) {
                 val c = URL(url).openConnection() as HttpURLConnection
-                try { if (c.responseCode !in 200..299) null else c.inputStream.use { BitmapFactory.decodeStream(it) }?.asImageBitmap() } finally { c.disconnect() }
+                try { if (c.httpStatus() !in 200..299) null else c.inputStream.use { BitmapFactory.decodeStream(it) }?.asImageBitmap() } finally { c.disconnect() }
             }?.also { ArtCache.pictures.put(url, it) }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
     }

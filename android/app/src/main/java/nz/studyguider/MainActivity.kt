@@ -103,11 +103,11 @@ private suspend fun request(base: String, path: String, token: String = "", body
             connection.doOutput = true
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
         }
-        val status = connection.responseCode
+        val status = connection.httpStatus()
         val text = (if (status in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
         if (status !in 200..299) {
             TestReports.recordError(connection.requestMethod, path, status, text)
-            throw IllegalStateException("Request failed ($status): $text")
+            throw IllegalStateException(errorDetail(text) ?: "Request failed ($status)")
         }
         text
     } finally { connection.disconnect() }
@@ -143,7 +143,7 @@ private suspend fun upload(context: android.content.Context, base: String, token
         connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
         connection.setFixedLengthStreamingMode(prefix.size + bytes.size + suffix.size)
         connection.outputStream.use { it.write(prefix); it.write(bytes); it.write(suffix) }
-        val status = connection.responseCode
+        val status = connection.httpStatus()
         if (status !in 200..299) throw IllegalStateException("Upload failed ($status): " + connection.errorStream?.bufferedReader()?.use { it.readText() })
     } finally { connection.disconnect() }
 }
@@ -191,7 +191,7 @@ private fun uploadRecording(context: android.content.Context, base: String, toke
             }
             out.write("\r\n--$boundary--\r\n".toByteArray())
         }
-        val status = connection.responseCode
+        val status = connection.httpStatus()
         val text = (if (status in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
         if (status !in 200..299) throw IllegalStateException("Upload of $name failed ($status): $text")
         return JSONObject(text)
@@ -275,7 +275,7 @@ private fun uploadDocuments(context: android.content.Context, base: String, toke
         connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
         connection.setFixedLengthStreamingMode(payload.size)
         connection.outputStream.use { it.write(payload) }
-        val status = connection.responseCode
+        val status = connection.httpStatus()
         val text = (if (status in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
         if (status !in 200..299) throw IllegalStateException("Upload failed ($status): $text")
         return text
@@ -402,8 +402,21 @@ private fun StudyApp() {
             CurrentUser.json = JSONObject(request(savedBase, "/session", restored)).getJSONObject("user")
             subjects = loaded
         } catch (e: Exception) {
-            error = "Could not restore your session. Sign in again."
+            if (!Session.expired.value) error = "Could not reach the server. Check your connection and reopen the app."
         } finally { restoring = false }
+    }
+    fun signedOut() {
+        token = ""; CurrentUser.json = null; subjects = JSONArray(); topics = JSONArray(); resources = JSONArray(); selected = 0; selectedTopic = 0; subjectTitle = ""; topicTitle = ""; examId = ""; sourceId = ""; tab = 5
+    }
+    // A 401 from any request means the server ended the session; go back to sign-in rather than leave every screen failing.
+    LaunchedEffect(Unit) {
+        Session.expired.collect { expired ->
+            if (expired && token.isNotEmpty()) {
+                prefs.edit().remove("token").apply(); signedOut()
+                showSettings = false; showRewards = false; signOutConfirm = false
+                error = "Your session has ended. Sign in again."
+            }
+        }
     }
     val processing = (0 until resources.length()).any { resources.getJSONObject(it).optString("status") in setOf("pending", "extracting") }
     LaunchedEffect(token, base, subjects.length(), topicsReload) {
@@ -440,7 +453,7 @@ private fun StudyApp() {
         }
     }
     fun run(block: suspend () -> Unit) {
-        scope.launch { busy = true; error = ""; try { block() } catch (e: Exception) { error = e.message ?: "Request failed" } finally { busy = false } }
+        scope.launch { busy = true; error = ""; try { block() } catch (e: Exception) { if (!Session.expired.value || token.isEmpty()) error = e.message ?: "Request failed" } finally { busy = false } }
     }
     if (addingPaper) AddPaper(base, token, onDismiss = { addingPaper = false },
         onSaved = { addingPaper = false; run { subjects = JSONArray(request(base, "/subjects", token)) } })
@@ -579,6 +592,7 @@ private fun StudyApp() {
                     OutlinedTextField(username, { username = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Username") }, singleLine = true, shape = RoundedCornerShape(12.dp))
                     OutlinedTextField(password, { password = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Password") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, shape = RoundedCornerShape(12.dp))
                     Button(modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(50), enabled = !busy, onClick = { run {
+                        Session.expired.value = false
                         val result = JSONObject(request(base, "/login", body = JSONObject().put("username", username.trim()).put("password", password)))
                         val newToken = result.getString("token")
                         val loaded = JSONArray(request(base, "/subjects", newToken))
@@ -588,6 +602,7 @@ private fun StudyApp() {
                         CurrentUser.json = result.getJSONObject("user")
                         token = newToken; password = ""; subjects = loaded
                     } }) { Text("Sign in") }
+                    if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
             } else AnimatedContent(
                 targetState = tab,
@@ -750,7 +765,7 @@ private fun StudyApp() {
         text = { Text("You will need the password to sign in again on this device.") },
         confirmButton = { TextButton(onClick = {
             signOutConfirm = false
-            run { request(base, "/logout", token, JSONObject()); prefs.edit().clear().apply(); token = ""; CurrentUser.json = null; subjects = JSONArray(); topics = JSONArray(); resources = JSONArray(); selected = 0; selectedTopic = 0; subjectTitle = ""; topicTitle = ""; examId = ""; sourceId = ""; tab = 5 }
+            run { request(base, "/logout", token, JSONObject()); prefs.edit().clear().apply(); signedOut() }
         }) { Text("Sign out") } },
         dismissButton = { TextButton(onClick = { signOutConfirm = false }) { Text("Cancel") } },
     )

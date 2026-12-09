@@ -55,7 +55,7 @@ fun AvatarView(base: String, token: String, user: JSONObject?, size: Dp, path: S
                 val c = URL(base.trimEnd('/') + path).openConnection() as HttpURLConnection
                 try {
                     c.setRequestProperty("Authorization", "Bearer $token")
-                    if (c.responseCode !in 200..299) null else c.inputStream.use { BitmapFactory.decodeStream(it) }
+                    if (c.httpStatus() !in 200..299) null else c.inputStream.use { BitmapFactory.decodeStream(it) }
                 } finally { c.disconnect() }
             }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
@@ -78,7 +78,7 @@ private suspend fun uploadPicture(base: String, token: String, bytes: ByteArray)
             it.write("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"picture\"\r\nContent-Type: application/octet-stream\r\n\r\n".toByteArray())
             it.write(bytes); it.write("\r\n--$boundary--\r\n".toByteArray())
         }
-        val status = c.responseCode
+        val status = c.httpStatus()
         val text = (if (status in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
         if (status !in 200..299) throw IllegalStateException(runCatching { JSONObject(text).optString("detail") }.getOrDefault("").ifBlank { "Upload failed ($status)" })
         JSONObject(text)
