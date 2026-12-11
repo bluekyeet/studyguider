@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The navy tile behind the launcher artwork; colours from scripts/make_adaptive_icon.py. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient android:angle="270" android:startColor="#01114B" android:centerColor="#000621" android:endColor="#01124E" />
+</shape>
