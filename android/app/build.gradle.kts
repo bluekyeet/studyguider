@@ -8,7 +8,7 @@ android {
     namespace = "nz.studyguider"
     compileSdk = 36
     defaultConfig {
-        applicationId = "nz.studyguider"; minSdk = 26; targetSdk = 36; versionCode = 121; versionName = "1.2.1"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        applicationId = "nz.studyguider"; minSdk = 26; targetSdk = 36; versionCode = 122; versionName = "1.2.2"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean", "TEST_SYSTEM", "false")
         buildConfigField("String", "TEST_SERVER", "\"\"")
         manifestPlaceholders["appLabel"] = "StudyGuider"
