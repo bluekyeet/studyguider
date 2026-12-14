@@ -57,6 +57,7 @@ def test_wikipedia_needs_no_key(monkeypatch):
 
 
 def test_research_follows_the_topics_standard_numbers(monkeypatch):
+    monkeypatch.delenv("ROUTER_SEARCH_MODEL", raising=False)
     monkeypatch.setenv("BRAVE_API_KEY", "key")
     monkeypatch.setattr(research, "_get", fake_get([
         ("Guide", "https://notes.example/standard-guide"), ("Other", "https://notes.example/other-topic")]))
@@ -109,3 +110,32 @@ def test_notes_prompt_aims_at_the_standard_and_numbers_its_sources():
     assert "[1] AS91027 Algebra (NZQA standard) (https://www.nzqa.govt.nz/as91027.pdf)" in prompt
     assert "[2] Guide (https://notes.example/guide)\nFactorise first." in prompt
     assert len(prompt) < 2 * research.PROMPT_TEXT   # long sources are cut
+
+
+def test_the_gateway_searches_when_given_a_search_model(monkeypatch):
+    monkeypatch.setenv("ROUTER_BASE_URL", "https://gateway.example/v1/")
+    monkeypatch.setenv("ROUTER_API_KEY", "secret")
+    monkeypatch.setenv("ROUTER_SEARCH_MODEL", "tavily")
+    monkeypatch.setenv("BRAVE_API_KEY", "key")
+    asked = []
+
+    class Reply:
+        def __init__(self, request, timeout):
+            asked.append((request.full_url, request.get_header("Authorization"), json.loads(request.data)))
+        def __enter__(self):
+            return self
+        def __exit__(self, *_):
+            pass
+        def read(self, size):
+            return json.dumps({"results": [{"title": "Guide", "url": "https://notes.example/standard-guide"},
+                                           {"title": "Other", "url": "https://notes.example/other-topic"}]}).encode()
+
+    monkeypatch.setattr(research.urllib.request, "urlopen", Reply)
+    monkeypatch.setattr(research, "_get", fake_get([]))
+    monkeypatch.setattr(research, "_public", lambda url: True)
+    searched.clear()
+    pages = research.find("Algebra", "Mathematics", 1, [(91027, "Apply algebraic procedures")], html_text)
+    # The gateway's /search is used instead of Brave, and its results are filtered by the standard number as before.
+    assert asked == [("https://gateway.example/v1/search", "Bearer secret",
+                      {"model": "tavily", "query": '"91027" NCEA Apply algebraic procedures', "max_results": 10})]
+    assert searched == [] and [p["url"] for p in pages[1:]] == ["https://notes.example/standard-guide"]

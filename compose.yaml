@@ -11,6 +11,7 @@ services:
       UPLOAD_DIR: /data/uploads
       ROUTER_BASE_URL: ${ROUTER_BASE_URL:-}
       ROUTER_API_KEY: ${ROUTER_API_KEY:-}
+      ROUTER_SEARCH_MODEL: ${ROUTER_SEARCH_MODEL:-}
       BRAVE_API_KEY: ${BRAVE_API_KEY:-}
     volumes:
       - uploads:/data/uploads

@@ -1,7 +1,8 @@
 """Web research for a topic: finds pages about it, from which the model writes study notes that cite them.
 
-Research is tied to the topic's NCEA standard numbers: NZQA's own document for each standard is fetched, and with
-BRAVE_API_KEY set the open web is searched for each number and only pages that mention it are kept. Wikipedia can't be
+Research is tied to the topic's NCEA standard numbers: NZQA's own document for each standard is fetched, and with a
+search provider (ROUTER_SEARCH_MODEL, searched through the model gateway's /search, or BRAVE_API_KEY) the open web is
+searched for each number and only pages that mention it are kept. Wikipedia can't be
 searched by number, so it is used (by the topic's name; no key needed) only for topics with no standards. Web results are fetched only from public addresses, so a result or redirect
 can never reach this server's network.
 """
@@ -88,13 +89,31 @@ def wikipedia(query, count=1):
     return pages
 
 
-def web(query, html_text, count=3, mention=None):
+def _gateway_search(model, query):
+    """Results from the model gateway's web search (9router's /search), each {"title", "url"}."""
+    base = os.environ.get("ROUTER_BASE_URL", "").rstrip("/")
+    request = urllib.request.Request(base + "/search", data=json.dumps({"model": model, "query": query, "max_results": 10}).encode(),
+                                     headers={"Authorization": "Bearer " + os.environ.get("ROUTER_API_KEY", ""),
+                                              "Content-Type": "application/json", "User-Agent": AGENT})
+    with urllib.request.urlopen(request, timeout=TIMEOUT * 3) as response:
+        return json.loads(response.read(MAX_BYTES)).get("results") or []
+
+
+def _search(query):
+    """Web search results for a query, from the gateway when ROUTER_SEARCH_MODEL is set, else Brave; none without either."""
+    model = os.environ.get("ROUTER_SEARCH_MODEL", "")
+    if model and os.environ.get("ROUTER_BASE_URL"):
+        return _gateway_search(model, query)
     key = os.environ.get("BRAVE_API_KEY", "")
     if not key:
         return []
     found = json.loads(_get("https://api.search.brave.com/res/v1/web/search?" + urllib.parse.urlencode({"q": query, "count": 10}),
                             {"Accept": "application/json", "X-Subscription-Token": key})[0])
-    results = [r for r in found.get("web", {}).get("results", []) if "wikipedia.org" not in r.get("url", "")][:8]
+    return found.get("web", {}).get("results", [])
+
+
+def web(query, html_text, count=3, mention=None):
+    results = [r for r in _search(query) if r.get("url") and "wikipedia.org" not in r["url"]][:8]
 
     def fetch(result):
         try:
@@ -107,7 +126,7 @@ def web(query, html_text, count=3, mention=None):
             text = tidy(html_text(text) if kind == "text/html" else text)
             if mention and not re.search(rf"(?<!\d){mention}(?!\d)", text):
                 return None   # about some other standard
-            return {"title": result.get("title") or result["url"], "url": result["url"], "text": text} if len(text) >= MIN_TEXT else None
+            return {"title": " ".join((result.get("title") or result["url"]).split()), "url": result["url"], "text": text} if len(text) >= MIN_TEXT else None
         except (OSError, LookupError, ValueError):
             return None
 
