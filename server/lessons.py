@@ -182,7 +182,7 @@ class LessonReviewRequest(BaseModel):
     standards: list[dict] = Field(default_factory=list, max_length=20)
 
 
-def lesson_router(connect, authorised, model_reply, search_resources, topic_standards, next_sources=None):
+def lesson_router(connect, authorised, model_reply, search_resources, topic_standards, next_sources=None, exam_examples=None):
     router = APIRouter(dependencies=[Depends(authorised)])
     keys = ("id", "topic_id", "query", "lesson", "review", "review_status", "sources", "standards",
             "review_focus", "reviewer_verdict", "version", "created_at")
@@ -405,6 +405,10 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
         sources = [{"resource_id": str(s["resource_id"]), "filename": s["filename"][:500],
                     "page": s["page"], "standard_number": s.get("standard_number"),
                     "content": s["content"][:4000], **({"ordinal": s["ordinal"]} if in_order else {})} for s in sources[:5]]
+        # In-order teaching material is backed by the exam questions on it, which show what the assessment wants learnt.
+        exams = [{"resource_id": str(s["resource_id"]), "filename": s["filename"][:500], "page": s["page"],
+                  "standard_number": s.get("standard_number"), "content": s["content"][:2000], "exam": True}
+                 for s in (exam_examples(topic_id, sources) if in_order and exam_examples else [])[:2]]
         standards = [{"number": s["number"], "title": s["title"][:200],
                       "description": s["description"][:4000]} for s in topic_standards(topic_id)[:20]]
         with connect() as db:
@@ -436,7 +440,7 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
                 ORDER BY a.updated_at DESC LIMIT 20""", (topic_id,)).fetchall()
         review_focus = [{"question": row[0][:1000], "concept": row[1], "predicted_recall": row[2],
                          "due_date": str(row[3])} for row in review_rows]
-        evidence = {"sources": sources, "standards": standards}
+        evidence = {"sources": sources, "standards": standards, **({"exam_questions": exams} if exams else {})}
         learning_topic_id = learning_topic[0] if learning_topic else None
         stage = (learning_topic[2] + 1) if learning_topic else 1
         done = learning_topic[1] if learning_topic else 0
@@ -474,6 +478,11 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
                        "them, continuing from where the previous lesson stopped. Teach them in that order, from the first "
                        "passage to the last, explaining each idea and term when it first appears; do not jump ahead to "
                        "later parts of the course or skip to exam questions the passages have not built up to.")
+            if exams:
+                system += (" evidence.exam_questions are past exam or marking-schedule passages on this material: they are "
+                           "not more material to teach, but show what the assessment expects. Give most weight to the parts "
+                           "of the passages they examine, teach the wording and the depth of answer they reward, and model "
+                           "the Your Turn questions on their style, using only what this lesson has taught.")
             if from_beginning:
                 system += (" These passages are the very start of the material: this is the first lesson, so assume no "
                            "prior knowledge of the topic and begin with its opening ideas and vocabulary.")
@@ -504,7 +513,7 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
                     raise RuntimeError("Scheduled run is no longer an unlinked running claim")
             # Lock sources before saving snapshots so concurrent deletion cannot
             # remove the original while a lesson is being created.
-            source_ids = sorted({s["resource_id"] for s in sources})
+            source_ids = sorted({s["resource_id"] for s in sources + exams})
             locked = db.execute("SELECT id FROM resources WHERE id = ANY(%s::uuid[]) AND status = 'extracted' ORDER BY id FOR KEY SHARE", (source_ids,)).fetchall()
             if len(locked) != len(source_ids):
                 raise HTTPException(409, "A source changed or was removed during generation; retry")
@@ -513,7 +522,7 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
                 VALUES (%s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s::jsonb, %s, %s, %s)
                 RETURNING id, topic_id, query, lesson, review, review_status, sources, standards,
                  review_focus, reviewer_verdict, version, created_at""",
-                (topic_id, query, lesson, review, review_status, json.dumps(sources), json.dumps(standards),
+                (topic_id, query, lesson, review, review_status, json.dumps(sources + exams), json.dumps(standards),
                  json.dumps(review_focus), review_status, learning_topic_id, stage)).fetchone()
             if body._request_key is not None:
                 db.execute("UPDATE lesson_requests SET status = 'completed', lesson_id = %s WHERE request_key = %s",

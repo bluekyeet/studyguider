@@ -1100,6 +1100,27 @@ def next_teaching_sources(topic_id: int, limit: int = 5):
              "from_beginning": reached == 0} for row in chosen]
 
 
+def exam_examples(topic_id: int, passages, limit: int = 2):
+    """The exam-paper and marking-schedule passages that best match some teaching passages' key terms, so a lesson can
+    see what the assessment asks about that material and how. The terms are the passages' most frequent longer words."""
+    counts = {}
+    for word in re.findall(r"[a-z]{5,}", " ".join(p["content"] for p in passages).casefold()):
+        counts[word] = counts.get(word, 0) + 1
+    terms = sorted(counts, key=lambda word: (-counts[word], word))[:12]
+    if not terms:
+        return []
+    query = " | ".join(terms)
+    with connect() as db:
+        rows = db.execute("""SELECT c.id, r.id, r.filename, c.page, c.content, c.standard_number
+            FROM resource_chunks c JOIN resources r ON r.id = c.resource_id
+            WHERE c.topic_id = %s AND r.status = 'extracted' AND r.category IN ('exam_paper', 'exam_answers')
+              AND to_tsvector('english', c.content) @@ to_tsquery('english', %s)
+            ORDER BY ts_rank(to_tsvector('english', c.content), to_tsquery('english', %s)) DESC, c.id
+            LIMIT %s""", (topic_id, query, query, limit)).fetchall()
+    return [{"chunk_id": row[0], "resource_id": str(row[1]), "filename": row[2], "page": row[3], "content": row[4],
+             "standard_number": row[5]} for row in rows]
+
+
 
 @app.post("/topics/{topic_id}/lesson-draft", dependencies=[Depends(authorised)])
 def lesson_draft(topic_id: int, body: LessonRequest):
@@ -1679,7 +1700,7 @@ def delete_resource(resource_id: uuid.UUID):
     return {"status": "ok"}
 
 
-lessons_router = lesson_router(connect, authorised, model_reply, search_resources, topic_standards, next_teaching_sources)
+lessons_router = lesson_router(connect, authorised, model_reply, search_resources, topic_standards, next_teaching_sources, exam_examples)
 app.include_router(lessons_router)
 _marking = marking_router(connect, authorised, model_reply, model_reply_vision)
 app.include_router(_marking)

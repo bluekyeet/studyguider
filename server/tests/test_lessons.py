@@ -146,7 +146,7 @@ class Database:
         return self.result
 
 
-def setup(reply, sources=None, next_sources=None):
+def setup(reply, sources=None, next_sources=None, exam_examples=None):
     db = Database()
     app = FastAPI()
     source = {"resource_id": "abc", "filename": "source.pdf", "page": 2,
@@ -156,7 +156,7 @@ def setup(reply, sources=None, next_sources=None):
 
     app.include_router(lesson_router(lambda: db, lambda: None, model,
         lambda topic, q: [source] if sources is None else sources,
-        lambda topic: [{"number": 91171, "title": "Standard", "description": "description"}], next_sources))
+        lambda topic: [{"number": 91171, "title": "Standard", "description": "description"}], next_sources, exam_examples))
     return TestClient(app), db, source
 
 
@@ -174,6 +174,17 @@ def test_course_lessons_teach_the_material_in_order():
     # The opening passages, in order, with their position kept so the next lesson carries on after them.
     assert [(s["page"], s["ordinal"]) for s in item["sources"]] == [(1, 1), (1, 2)]
     assert "consecutive passages" in calls[0][0]["content"] and "very start of the material" in calls[0][0]["content"]
+    assert "exam_questions" not in calls[0][0]["content"]
+
+    # Exam questions on those passages come along to show what the assessment wants, kept apart from the material.
+    calls.clear()
+    paper = {"resource_id": "paper", "filename": "2024 exam.pdf", "page": 3, "standard_number": 91171, "content": "Q1 Passage"}
+    client, db, _ = setup(reply, next_sources=lambda topic: opening, exam_examples=lambda topic, passages: [paper])
+    item = client.post("/topics/1/lessons/automatic").json()
+    evidence = json.loads(calls[0][1]["content"])["evidence"]
+    assert [s["content"] for s in evidence["sources"]] == ["Passage 1", "Passage 2"]
+    assert evidence["exam_questions"][0]["content"] == "Q1 Passage" and "exam_questions" in calls[0][0]["content"]
+    assert item["sources"][-1]["exam"] is True and "ordinal" not in item["sources"][-1]
 
     # A lesson asked for by query still uses the best search matches.
     calls.clear()
