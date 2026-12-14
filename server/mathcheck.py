@@ -82,7 +82,15 @@ def plain(text):
 def _tail(side):
     """The arithmetic at the end of the text before '=' ("so the total is 128 + 32" -> "128 + 32")."""
     match = re.search(r"((?:sqrt\()?[\d.(][\d.\s+\-*/()^]*(?:sqrt\([\d.\s+\-*/()^]*\)[\d.\s+\-*/()^]*)*)$", side.rstrip())
-    return match.group(1).strip() if match else ""
+    if not match:
+        return ""
+    # "from 0 to 1: -1 - 0 = -1", "the change is -1 - 0": a minus touching the number, after no number or variable, is its sign.
+    if re.search(r"(?:^|[^\w)\s]|[A-Za-z]{2,})\s*-$", side[:match.start()]):
+        return "-" + match.group(1).strip()
+    # "3x + 4 - 4 = 15", "x^2 - 9 = 0": the numbers are joined by an operator to a variable before them, so this is algebra.
+    if re.search(r"[A-Za-zα-ω\d)]\s*[+\-*/^]\s*$", side[:match.start()]):
+        return ""
+    return match.group(1).strip()
 
 
 def _head(side):

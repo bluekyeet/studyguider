@@ -30,6 +30,9 @@ def test_the_wrong_sum_the_lesson_reviewer_let_through_is_caught():
     "2.5 km = 2500 m and 350 mL = 0.35 L",
     "momentum: 2.0 × 3.0 = 3.0 v, so v = 2.0 m/s",                # "3.0 v" is algebra, not the number 3.0
     r"$1500 	imes 1000 = 1.5$ megapixels",                        # the scale is in the unit
+    r"$3x + 4 - 4 = 15$, which simplifies to $3x = 15$",          # algebra: the 4 - 4 belongs to 3x + 4 - 4
+    r"Solve $x^2 - 9 = 0$ and $2x^{2} + 3 = 11$",
+    r"From $x = 0$ to $1$: $-1 - 0 = -1$, and $-1 - (-3) = -1 + 3 = 2$",   # a leading minus is the number's sign
 ])
 def test_correct_working_and_things_that_are_not_sums_pass(text):
     assert arithmetic_problems(text) == []
@@ -37,6 +40,8 @@ def test_correct_working_and_things_that_are_not_sums_pass(text):
 
 @pytest.mark.parametrize("text, computed", [
     ("Total = 2 + 2 = 5 marks", 4),
+    ("Step 1: 2 + 2 = 5", 4),
+    ("The change is -1 - 0 = 1", -1),
     (r"$\frac{1200 \times 15^2}{50} = 4500$", 5400),
     (r"$\sqrt{2 \times 9.8 \times 5} = 7.0$", 9.8995),
     ("2.5 km = 250 m", 2500),

@@ -39,7 +39,8 @@ def test_gateway_connection_failure_then_same_request_recovers(monkeypatch):
     assert [entry[4] for entry in logged] == ["error", "ok"]
 
 
-def test_reviewer_outage_preserves_exact_draft_and_can_be_retried():
+def test_reviewer_outage_preserves_exact_draft_and_can_be_retried(monkeypatch):
+    monkeypatch.setattr("lesson_quality.teaching_depth_issues", lambda text: [])
     draft = ("# Learning goal\nExplain frequency.\n## Explanation\nFrequency is cycles per second.\n"
              "## Worked example\nEight cycles in twenty seconds means 0.4 cycles per second.\n"
              "### Your Turn 1\nWhat does frequency measure?\n"

@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from lesson_quality import review_and_revise, contamination_issues, formula_issues, strip_contamination, teaching_structure_issues
+from lesson_quality import review_and_revise, contamination_issues, formula_issues, strip_contamination, teaching_depth_issues, teaching_structure_issues
 
 
 def practice_sections(count=3):
@@ -88,6 +88,34 @@ def test_structure_failure_can_be_rewritten_and_promoted():
     assert (lesson, json.loads(review), status) == (corrected, {"pass": True, "issues": []}, "passed")
 
 
+def test_thin_or_example_free_teaching_is_asked_to_expand():
+    assert len(teaching_depth_issues(synthetic_lesson())) == 1
+    no_example = "## Explanation\nSolve $2x = 6$.\n" + "word " * 1000 + "\n" + practice_sections()
+    assert any("Worked Example" in issue for issue in teaching_depth_issues(no_example))
+    inline_code = "## Explanation\nCall `assert(x > 0)`.\n" + "word " * 1000 + "\n" + practice_sections()
+    assert any("Worked Example" in issue for issue in teaching_depth_issues(inline_code))
+    output_only = "## Explanation\nCall `assert(x > 0)`.\n### Worked Example 1\n```text\nrun 6 times\n```\n" + "word " * 1000 + "\n" + practice_sections()
+    assert any("fenced block" in issue for issue in teaching_depth_issues(output_only))
+    assert not teaching_depth_issues(output_only.replace("```text", "```c\nassert(x > 0);\n```\n```text"))
+    full = "## Explanation\n" + "word " * 1000 + "\n### Worked Example 1: Solving\n$2x = 6$ so $x = 3$.\n" + practice_sections()
+    assert not teaching_depth_issues(full)
+    # Words in the practice sections do not count as teaching.
+    assert teaching_depth_issues("## Explanation\nShort.\n### Your Turn 1\n" + "word " * 1000)
+
+
+def test_depth_is_asked_for_once_and_never_flags_a_short_lesson():
+    calls = []
+
+    def reply(model, messages, task):
+        calls.append(task)
+        if task == "lesson-revise":
+            assert "under 900 words" in messages[-1]["content"]
+        return '{"pass":true,"issues":[]}' if task == "lesson-review" else synthetic_lesson()
+
+    lesson, review, status = review_and_revise(synthetic_lesson(), {}, reply)
+    assert status == "passed" and calls == ["lesson-review", "lesson-revise", "lesson-review"]
+
+
 def test_provider_failure_preserves_draft_without_passing():
     def fail(*args, **kwargs): raise RuntimeError("Unavailable")
     assert review_and_revise("Keep my work", {}, fail) == ("Keep my work", None, "unavailable")
@@ -100,8 +128,8 @@ def test_coding_boilerplate_cannot_pass_even_if_reviewer_approves():
     def reply(model, messages, task):
         return json.dumps({"pass": True, "issues": []}) if task == "lesson-review" else bad
     lesson, review, status = review_and_revise(bad, {}, reply)
-    assert status == "flagged"
-    assert 'coding-assistant' in review
+    # The boilerplate is stripped rather than kept, and what is left is not a lesson.
+    assert status == "flagged" and not contamination_issues(lesson)
 
 
 @pytest.mark.parametrize("text", [
@@ -174,3 +202,21 @@ def test_harness_note_set_as_code_is_caught_and_removed():
     assert contamination_issues(leaked)
     assert strip_contamination(leaked) == "## Overview\nA force changes motion."
     assert not contamination_issues("The ponytail: a hairstyle, not physics.")
+
+
+def test_code_block_opening_the_lesson_is_removed_but_code_examples_stay():
+    opened = '```python\ndef check():\n    assert 19 - 4 == 15\n```\n\n# Algebra\nSolve it.'
+    assert strip_contamination(opened) == "# Algebra\nSolve it."
+    example = '# Debugging\nAdd a print:\n```c\nprintf("%d", i);\n```\nIt shows i.'
+    assert strip_contamination(example) == example and not contamination_issues(example)
+    noted = "# Debugging\n```python\n# ponytail: static text\n```\nText."
+    assert strip_contamination(noted) == "# Debugging\nText."
+
+
+def test_group_heading_above_the_practice_is_dropped():
+    grouped = "# Waves\n## Your Turn Questions\n" + practice_sections()
+    assert strip_contamination(grouped) == "# Waves\n" + practice_sections()
+    assert not teaching_structure_issues(strip_contamination(grouped))
+    # A numbered section at the wrong level is still the writer's to fix.
+    wrong = practice_sections().replace("### Your Turn 2", "## Your Turn 2")
+    assert strip_contamination(wrong) == wrong
