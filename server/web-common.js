@@ -434,7 +434,7 @@ export function morph(update, { kind = 'tab', pairs = [] } = {}) {
   const root = document.documentElement, mine = ++morphs;
   const tag = (node, name) => {
     if (!node?.isConnected || node.style.viewTransitionName) return;
-    node.style.viewTransitionName = name; if (name.startsWith('pin-')) node.style.viewTransitionClass = 'pin';
+    node.style.viewTransitionName = name; if (name.startsWith('pin-')) node.style.viewTransitionClass = 'pin'; else if (name.startsWith('head-')) node.style.viewTransitionClass = 'head';
     if (name === 'hero') node.classList.add('vt-hero'); named.push(node);
   };
   const clear = () => { for (const node of named.splice(0)) { node.style.viewTransitionName = node.style.viewTransitionClass = ''; node.classList.remove('vt-hero'); } };

@@ -138,6 +138,12 @@ async function route() {
         if (there && here.every((value, i) => Math.abs(value - there[i]) < 2)) pins.push(['pin-' + pins.length, node, () => twin]);
       }
       container.hidden = true; for (const property of ['position', 'width', 'visibility']) container.style.removeProperty(property);
+      // A page's own top bar (its title block, or the tab bar it opens with) never slides either: one that is not shared fades
+      // out where it stands as the next page's fades in, so only the content beneath moves.
+      const head = page => page.querySelector(':scope > .page-head, :scope > nav.tabs:first-child');
+      const from = head(old), to = head(container);
+      if (from && !pins.some(([, node]) => node === from)) pins.push(['head-out', from, null]);
+      if (to && !pins.some(([, , twin]) => twin?.() === to)) pins.push(['head-in', null, () => to]);
     }
     const shown = morph(swap, { kind: same ? 'refresh' : step > 0 ? 'push' : step < 0 ? 'pop' : 'tab', pairs: pins });
     if (shown && !same) container.classList.add('morphed');

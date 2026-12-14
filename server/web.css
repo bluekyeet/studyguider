@@ -399,6 +399,8 @@ html[data-vt=tab]::view-transition-old(page),html[data-vt=tab]::view-transition-
 ::view-transition-group(*.pin){z-index:5;animation-duration:.42s;animation-timing-function:cubic-bezier(.32,.72,0,1)}
 ::view-transition-old(*.pin){animation:none;opacity:0}
 ::view-transition-new(*.pin){animation:none}
+::view-transition-group(*.head){z-index:5;animation:none}
+::view-transition-old(*.head),::view-transition-new(*.head){animation-duration:.2s}
 /* A refresh in place may shift the layout, so the new state shows at once and only the old one fades off it, briefly. */
 html[data-vt=refresh]::view-transition-old(root){animation:fade .12s var(--ease-out) reverse both}
 html[data-vt=refresh]::view-transition-new(root){animation:none}
