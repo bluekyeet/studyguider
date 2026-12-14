@@ -441,9 +441,9 @@ export function morph(update, { kind = 'tab', pairs = [] } = {}) {
   clear();
   root.dataset.vt = kind;
   for (const [name, from] of pairs) tag(from, name);
-  // The content pane moves as one picture that only slides sideways. If the update scrolls, --vt-dy holds the old picture where
+  // The content column moves as one picture that only slides sideways. If the update scrolls, --vt-dy holds the old picture where
   // it was on screen instead of letting it jump to the top.
-  const pane = document.getElementById('view'), top = pane?.getBoundingClientRect().top;
+  const pane = document.querySelector('main'), top = pane?.getBoundingClientRect().top;
   const transition = document.startViewTransition(() => {
     clear(); update();
     for (const [name, , to] of pairs) tag(typeof to === 'function' ? to() : to, name);

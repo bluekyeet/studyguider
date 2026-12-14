@@ -369,21 +369,23 @@ summary::marker{transition:transform .3s var(--ease-spring)}
 
 /* Moving between pages (View Transitions, set up by morph() in web-common.js), as in a phone app. The two pages sit side by
    side and move as one strip, never overlapping: going deeper slides the old page off to the left with the new one following
-   in from the right; coming back runs the other way. Sidebar pages count as deeper the further down they are. Only the content pane
-   (#view) moves, clipped to its own column so nothing slides under the sidebar; the sidebar, menu, test-system chrome and
-   any heading or tab bar both pages share (the pins, see route() in web.js) hold still above it. */
-@keyframes vt-in-right{from{transform:translateX(100%)}}
-@keyframes vt-out-right{from{transform:translateY(var(--vt-dy,0))}to{transform:translate(100%,var(--vt-dy,0))}}
-@keyframes vt-out-left{from{transform:translateY(var(--vt-dy,0))}to{transform:translate(-100%,var(--vt-dy,0))}}
-@keyframes vt-in-left{from{transform:translateX(-100%)}}
+   in from the right; coming back runs the other way. Sidebar pages count as deeper the further down they are. The whole content
+   column (main) moves as one screen, clipped to that column so nothing slides under the sidebar, with --vt-gap of space between
+   the two screens; the sidebar, menu, test-system chrome and any heading or tab bar both pages share (the pins, see route() in
+   web.js) hold still above it. --vt-w is the distance to travel: the column's width (100% of its picture) unless set. */
+:root{--vt-gap:40px}
+@keyframes vt-in-right{from{transform:translateX(calc(var(--vt-w,100%) + var(--vt-gap)))}}
+@keyframes vt-out-right{from{transform:translateY(var(--vt-dy,0))}to{transform:translate(calc(var(--vt-w,100%) + var(--vt-gap)),var(--vt-dy,0))}}
+@keyframes vt-out-left{from{transform:translateY(var(--vt-dy,0))}to{transform:translate(calc(0px - var(--vt-w,100%) - var(--vt-gap)),var(--vt-dy,0))}}
+@keyframes vt-in-left{from{transform:translateX(calc(0px - var(--vt-w,100%) - var(--vt-gap)))}}
 ::view-transition{background:var(--bg)}
 ::view-transition-group(*){animation-duration:.3s;animation-timing-function:var(--ease-out)}
 ::view-transition-old(*),::view-transition-new(*){animation-duration:.24s}
-html:is([data-vt=push],[data-vt=pop],[data-vt=tab]) #view{view-transition-name:page}
+html:is([data-vt=push],[data-vt=pop],[data-vt=tab]) main{view-transition-name:page}
 html:is([data-vt=push],[data-vt=pop],[data-vt=tab])::view-transition-old(root){animation:none;opacity:0}
 html:is([data-vt=push],[data-vt=pop],[data-vt=tab])::view-transition-new(root){animation:none}
-/* The pane's box jumps straight to the new page's place; --vt-dy keeps the old picture where it was if the page scrolled.
-   Clipped at the pane's top too, so a scrolled page never shows through the test banner or the phone top bar. */
+/* The column's box jumps straight to the new page's place; --vt-dy keeps the old picture where it was if the page scrolled.
+   Clipped at the column's top too, so a scrolled page never shows through the test banner or the phone top bar. */
 ::view-transition-group(page){animation:none;clip-path:inset(0 0 -300vh)}
 ::view-transition-old(page){transform:translateY(var(--vt-dy,0))}
 html:is([data-vt=push],[data-vt=pop])::view-transition-old(page),
@@ -416,7 +418,7 @@ html:is([data-vt=push],[data-vt=pop],[data-vt=tab]) .report-button{view-transiti
 #view>section.leaving{position:absolute;left:0;right:0;overflow:hidden;pointer-events:none;z-index:1;animation:leave .2s var(--ease-out) both}
 @keyframes leave{to{opacity:0;transform:translate(calc(var(--ex,0px) * -.5),calc(var(--ey,0px) * -.5))}}
 /* The same side-by-side slide, run by slide() in web.js where View Transitions are not used. */
-#view.sliding{overflow:clip}
+main.sliding{overflow:clip}
 #view>section.leaving:is(.out-left,.out-right),#view>section:is(.in-right,.in-left){animation-duration:.42s;animation-timing-function:cubic-bezier(.32,.72,0,1);animation-fill-mode:both}
 #view>section.leaving.out-left{animation-name:vt-out-left}
 #view>section.leaving.out-right{animation-name:vt-out-right}

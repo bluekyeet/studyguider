@@ -61,16 +61,17 @@ function placePill() {
 }
 window.addEventListener('resize', placePill);
 // Without View Transitions: the old page is kept, pinned where it was on screen, and the two slide side by side as one strip
-// (step 1 pushes left, -1 pops right).
+// (step 1 pushes left, -1 pops right), each travelling the whole content column so it leaves the column entirely.
 function slide(old, fresh, step, y) {
-  const view = $('view');
+  const view = $('view'), column = view.closest('main');
+  view.style.setProperty('--vt-w', column.clientWidth + 'px'); column.classList.add('sliding');
   old.classList.add('leaving', step > 0 ? 'out-left' : 'out-right'); old.style.top = -y + 'px'; old.style.height = y + innerHeight + 'px';
   fresh.classList.add('morphed', step > 0 ? 'in-right' : 'in-left');
   // The pane keeps a screen's height while the new page is still filling in, so the old one is not clipped short.
-  view.classList.add('swapping', 'sliding'); view.style.minHeight = innerHeight + 'px'; view.prepend(old);
+  view.classList.add('swapping'); view.style.minHeight = innerHeight + 'px'; view.prepend(old);
   setTimeout(() => {
     old.remove(); fresh.classList.remove('in-right', 'in-left');
-    if (!view.querySelector('.leaving')) { view.classList.remove('swapping', 'sliding'); view.style.minHeight = ''; }
+    if (!view.querySelector('.leaving')) { view.classList.remove('swapping'); column.classList.remove('sliding'); view.style.minHeight = ''; }
   }, 440);
 }
 // Otherwise the page being left stays as a layer over the new one while it fades out, pinned where it was scrolled.
@@ -79,7 +80,7 @@ function leave(old, ex, ey, y) {
   old.classList.add('leaving'); old.style.top = -y + 'px'; old.style.height = y + innerHeight + 'px';
   old.style.setProperty('--ex', ex + 'px'); old.style.setProperty('--ey', ey + 'px');
   view.classList.add('swapping'); view.prepend(old);
-  setTimeout(() => { old.remove(); if (!view.querySelector('.leaving')) { view.classList.remove('swapping', 'sliding'); view.style.minHeight = ''; } }, 260);
+  setTimeout(() => { old.remove(); if (!view.querySelector('.leaving')) { view.classList.remove('swapping'); view.closest('main').classList.remove('sliding'); view.style.minHeight = ''; } }, 260);
 }
 async function route() {
   if (!ready) return;
