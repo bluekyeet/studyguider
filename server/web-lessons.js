@@ -107,7 +107,7 @@ export async function renderLessons(container, api, params) {
       // reader or old feed is replaced, so the change is one step.
       const where = todays.length ? await Promise.all(todays.map(lesson => api(`/lessons/${lesson.id}/progress`).catch(() => null))) : [];
       if (disposed) return;
-      const parts = [], titles = new Map();
+      const parts = [];
       const head = element('div', '', 'page-head'); const title = element('div');
       title.append(element('h1', 'Today’s lessons'),
         element('p', new Intl.DateTimeFormat('en-NZ', { timeZone: 'Pacific/Auckland', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()), 'muted'));
@@ -120,10 +120,10 @@ export async function renderLessons(container, api, params) {
         const rows = element('div', '', 'stack');
         for (const lesson of older) {
           const row = element('div', '', 'toolbar');
-          const name = element('span', `${lesson.subject} · ${lesson.topic}`, 'muted');
-          row.append(element('span', lesson.created_at ? day(lesson.created_at) : '', 'chip'), name,
+          row.append(element('span', lesson.created_at ? day(lesson.created_at) : '', 'chip'),
+            element('span', `${lesson.subject} · ${lesson.topic}`, 'muted'),
             element('span', lesson.completed_at ? 'Completed' : 'Not finished', `chip ${lesson.completed_at ? 'ok' : 'warn'}`),
-            button('Open', () => open(lesson, name)));
+            button('Open', () => open(lesson, true)));
           rows.append(row);
         }
         box.append(rows);
@@ -147,21 +147,20 @@ export async function renderLessons(container, api, params) {
           const tags = element('div', '', 'toolbar');
           tags.append(element('span', `${lesson.subject} · ${lesson.topic}`, 'chip'), element('span', done ? 'Completed' : started ? 'In progress' : 'To do', `chip ${done ? 'ok' : 'warn'}`));
           if (carried.get(lesson.topic_id) === lesson) tags.append(element('span', `From ${day(lesson.created_at)}`, 'chip'));
-          const name = element('h2', readable(lesson.query)); titles.set(lesson.id, name);
-          card.append(tags, name, button(done ? 'Review lesson' : started ? 'Continue lesson' : 'Start lesson', () => open(lesson, name), done ? '' : 'primary'));
+          card.append(tags, element('h2', readable(lesson.query)),
+            button(done ? 'Review lesson' : started ? 'Continue lesson' : 'Start lesson', () => open(lesson, true), done ? '' : 'primary'));
           grid.append(card);
         }
         parts.push(grid);
       }
       const past = earlier(); if (past) parts.push(past);
-      // Back from the reader, its heading settles into the lesson's card as the feed slides in from the left.
-      const from = active && content.querySelector('.reader-main h1'), was = active?.id;
+      // Back from the reader, the reader pops off to uncover the feed.
       const show = () => { if (disposed) return; active = null; drafts.clear(); content.replaceChildren(...parts); };
-      if (from) morph(show, { x: -40, pairs: [['hero', from, () => titles.get(was)]] }); else show();
+      if (active) morph(show, { kind: 'pop' }); else show();
     } finally { loading = false; }
   }
 
-  async function open(summary, from) {
+  async function open(summary, fromFeed) {
     if (loading || !canLeave()) return;
     loading = true;
     try {
@@ -199,8 +198,8 @@ export async function renderLessons(container, api, params) {
       const saved = Math.min(Math.max(Number(progress.section) || 0, 0), chunks.length - 1);
       active = { ...lesson, chunks, completed_at: summary.completed_at, history: [], questionDraft: '', replies: [], position: { saved, revision: progress.revision || 0 } };
       current = saved;
-      // From the feed the lesson's title grows into the reader's heading as the reader slides in from the right.
-      if (from?.isConnected) morph(() => { if (!disposed) showLesson(); }, { x: 40, pairs: [['hero', from, () => content.querySelector('.reader-main h1')]] });
+      // From the feed the reader is pushed in over it.
+      if (fromFeed) morph(() => { if (!disposed) showLesson(); }, { kind: 'push' });
       else showLesson();
     } finally { loading = false; }
   }

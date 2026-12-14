@@ -78,7 +78,7 @@ export async function renderGame(container, api, params) {
     else if (from !== me.balance) {
       const begin = performance.now(), duration = 600;
       const frame = now => {
-        const t = Math.min(1, (now - begin) / duration);
+        const t = Math.min(1, Math.max(0, now - begin) / duration);
         value.textContent = num(Math.round(from + (me.balance - from) * (1 - Math.pow(1 - t, 3))));
         if (t < 1 && value.isConnected) requestAnimationFrame(frame);
       };
@@ -89,7 +89,7 @@ export async function renderGame(container, api, params) {
 
   // --- The banner every section shares: who you are, what you have, where to go -----------------------------------------
   function banner() {
-    const hero = el('header', '', 'game-hero'); hero.dataset.morph = 'game-hero';   // holds still between the Rewards sections
+    const hero = el('header', '', 'game-hero');
     const portrait = el('div', '', 'hero-portrait'); portrait.append(picture(avatarUrl(me.outfit, me.skin, me.build), 'Your character'));
     const middle = el('div', '', 'hero-text');
     middle.append(el('p', 'Rewards', 'eyebrow'), el('h1', 'Your collection'));

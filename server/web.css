@@ -251,7 +251,7 @@ body.signed-out .sidebar{display:none}
 
 /* phones: sidebar becomes a top bar with a scrolling tab row */
 @media(max-width:800px){
-  .shell{grid-template-columns:1fr}
+  .shell{grid-template-columns:1fr;grid-template-rows:auto 1fr}
   .sidebar{position:sticky;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px;border-right:0;border-bottom:1px solid var(--line);z-index:5}
   .brand img{width:150px;height:38px}
   /* the main tabs sit in a bar at the bottom of the screen, within thumb reach, like the app */
@@ -367,37 +367,61 @@ summary::marker{transition:transform .3s var(--ease-spring)}
 .state{transition:color .3s var(--ease-out)}
 .state::before{transition:background .3s var(--ease-out)}
 
-/* Moving between pages (View Transitions, set up by morph() in web-common.js): the page being left and the one arriving move
-   together, out one way and in from the other, while the sidebar, menu and test-system chrome hold still. A title that was
-   followed grows into the heading it opens; tab bars and blocks both pages share glide into place. --vt-x / --vt-y carry
-   the direction. Only the root and a few named parts are captured, so the snapshots stay viewport-sized. */
-@keyframes vt-out{to{opacity:0;transform:translate(calc(var(--vt-x,0px) * -.5),calc(var(--vt-y,0px) * -.5))}}
-@keyframes vt-in{from{opacity:0;transform:translate(var(--vt-x,0px),var(--vt-y,0px))}}
+/* Moving between pages (View Transitions, set up by morph() in web-common.js), as in a phone app. The two pages sit side by
+   side and move as one strip, never overlapping: going deeper slides the old page off to the left with the new one following
+   in from the right; coming back runs the other way. Sidebar pages count as deeper the further down they are. Only the content pane
+   (#view) moves, clipped to its own column so nothing slides under the sidebar; the sidebar, menu, test-system chrome and
+   any heading or tab bar both pages share (the pins, see route() in web.js) hold still above it. */
+@keyframes vt-in-right{from{transform:translateX(100%)}}
+@keyframes vt-out-right{from{transform:translateY(var(--vt-dy,0))}to{transform:translate(100%,var(--vt-dy,0))}}
+@keyframes vt-out-left{from{transform:translateY(var(--vt-dy,0))}to{transform:translate(-100%,var(--vt-dy,0))}}
+@keyframes vt-in-left{from{transform:translateX(-100%)}}
 ::view-transition{background:var(--bg)}
 ::view-transition-group(*){animation-duration:.3s;animation-timing-function:var(--ease-out)}
 ::view-transition-old(*),::view-transition-new(*){animation-duration:.24s}
-html:is([data-vt=page],[data-vt=swap])::view-transition-old(root){animation:vt-out .2s var(--ease-out) both;mix-blend-mode:normal}
-html:is([data-vt=page],[data-vt=swap])::view-transition-new(root){animation:vt-in .3s var(--ease-out) both;mix-blend-mode:normal}
+html:is([data-vt=push],[data-vt=pop],[data-vt=tab]) #view{view-transition-name:page}
+html:is([data-vt=push],[data-vt=pop],[data-vt=tab])::view-transition-old(root){animation:none;opacity:0}
+html:is([data-vt=push],[data-vt=pop],[data-vt=tab])::view-transition-new(root){animation:none}
+/* The pane's box jumps straight to the new page's place; --vt-dy keeps the old picture where it was if the page scrolled.
+   Clipped at the pane's top too, so a scrolled page never shows through the test banner or the phone top bar. */
+::view-transition-group(page){animation:none;clip-path:inset(0 0 -300vh)}
+::view-transition-old(page){transform:translateY(var(--vt-dy,0))}
+html:is([data-vt=push],[data-vt=pop])::view-transition-old(page),
+html:is([data-vt=push],[data-vt=pop])::view-transition-new(page){mix-blend-mode:normal;animation-duration:.42s;animation-timing-function:cubic-bezier(.32,.72,0,1);animation-fill-mode:both}
+html[data-vt=push]::view-transition-old(page){animation-name:vt-out-left}
+html[data-vt=push]::view-transition-new(page){animation-name:vt-in-right}
+html[data-vt=pop]::view-transition-old(page){animation-name:vt-out-right}
+html[data-vt=pop]::view-transition-new(page){animation-name:vt-in-left}
+html[data-vt=tab]::view-transition-old(page),html[data-vt=tab]::view-transition-new(page){animation-duration:.2s}
+/* Pins glide to their new spot if it differs, and swap pictures at once. */
+::view-transition-group(*.pin){z-index:5;animation-duration:.42s;animation-timing-function:cubic-bezier(.32,.72,0,1)}
+::view-transition-old(*.pin){animation:none;opacity:0}
+::view-transition-new(*.pin){animation:none}
 /* A refresh in place may shift the layout, so the new state shows at once and only the old one fades off it, briefly. */
 html[data-vt=refresh]::view-transition-old(root){animation:fade .12s var(--ease-out) reverse both}
 html[data-vt=refresh]::view-transition-new(root){animation:none}
 html[data-vt=theme]::view-transition-old(root),html[data-vt=theme]::view-transition-new(root){animation-duration:.35s}
 /* Named only while a change runs: a permanent name would make the phone menu a backdrop root and lose its blur. */
-html:is([data-vt=page],[data-vt=swap]) .sidebar{view-transition-name:sidebar}
-html:is([data-vt=page],[data-vt=swap]) .test-banner{view-transition-name:test-banner}
-html:is([data-vt=page],[data-vt=swap]) .report-button{view-transition-name:report-button}
-@media(max-width:800px){html:is([data-vt=page],[data-vt=swap]) .sidebar nav{view-transition-name:menu}}
-::view-transition-group(sidebar),::view-transition-group(menu),::view-transition-group(test-banner),::view-transition-group(report-button){animation:none}
+html:is([data-vt=push],[data-vt=pop],[data-vt=tab]) .sidebar{view-transition-name:sidebar}
+html:is([data-vt=push],[data-vt=pop],[data-vt=tab]) .test-banner{view-transition-name:test-banner}
+html:is([data-vt=push],[data-vt=pop],[data-vt=tab]) .report-button{view-transition-name:report-button}
+@media(max-width:800px){html:is([data-vt=push],[data-vt=pop],[data-vt=tab]) .sidebar nav{view-transition-name:menu}}
+::view-transition-group(sidebar),::view-transition-group(menu),::view-transition-group(test-banner),::view-transition-group(report-button){animation:none;z-index:10}
 ::view-transition-old(sidebar),::view-transition-old(menu),::view-transition-old(test-banner),::view-transition-old(report-button){animation:none;opacity:0}
 ::view-transition-new(sidebar),::view-transition-new(menu),::view-transition-new(test-banner),::view-transition-new(report-button){animation:none}
-/* The followed title and the heading are sized to their text so the morph scales words, not a full-width box. */
 .vt-hero{width:fit-content;max-width:100%}
-::view-transition-group(hero){animation-duration:.34s}
 
 /* Browsers without View Transitions: the page being left fades out as a layer over the arriving one (see leave() in web.js). */
 #view.swapping{position:relative}
 #view>section.leaving{position:absolute;left:0;right:0;overflow:hidden;pointer-events:none;z-index:1;animation:leave .2s var(--ease-out) both}
 @keyframes leave{to{opacity:0;transform:translate(calc(var(--ex,0px) * -.5),calc(var(--ey,0px) * -.5))}}
+/* The same side-by-side slide, run by slide() in web.js where View Transitions are not used. */
+#view.sliding{overflow:clip}
+#view>section.leaving:is(.out-left,.out-right),#view>section:is(.in-right,.in-left){animation-duration:.42s;animation-timing-function:cubic-bezier(.32,.72,0,1);animation-fill-mode:both}
+#view>section.leaving.out-left{animation-name:vt-out-left}
+#view>section.leaving.out-right{animation-name:vt-out-right}
+#view>section.in-right{animation-name:vt-in-right}
+#view>section.in-left{animation-name:vt-in-left}
 
 /* Tiles, tabs and menu links answer a press at once. */
 .tile{transition:border-color .2s var(--ease-out),box-shadow .25s var(--ease-out),transform .35s var(--ease-spring)}
@@ -412,8 +436,8 @@ html:is([data-vt=page],[data-vt=swap]) .report-button{view-transition-name:repor
 @media(prefers-reduced-motion:reduce){
   /* A quick crossfade in place of movement. */
   ::view-transition-group(*){animation:none!important}
-  ::view-transition-old(root),::view-transition-old(hero){animation:fade .15s linear reverse both!important}
-  ::view-transition-new(root),::view-transition-new(hero){animation:fade .15s linear both!important}
+  ::view-transition-old(root),::view-transition-old(hero),::view-transition-old(page){animation:fade .15s linear reverse both!important}
+  ::view-transition-new(root),::view-transition-new(hero),::view-transition-new(page){animation:fade .15s linear both!important}
   *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;transition-delay:0ms!important;scroll-behavior:auto!important}
 }
 

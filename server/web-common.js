@@ -414,7 +414,7 @@ export function countUp(node, to, { format = n => String(Math.round(n)), duratio
   const begin = performance.now();
   node.textContent = format(0);
   const frame = now => {
-    const t = Math.min(1, (now - begin) / duration);
+    const t = Math.min(1, Math.max(0, now - begin) / duration);   // a frame can be stamped just before begin
     node.textContent = format(to * (1 - Math.pow(1 - t, 3)));
     if (t < 1) requestAnimationFrame(frame);
   };
@@ -422,27 +422,34 @@ export function countUp(node, to, { format = n => String(Math.round(n)), duratio
 }
 
 // One change, animated as one: where the browser has View Transitions the old screen and the new one move together instead of
-// the old one vanishing first. `pairs` are [name, old element, new element or a function finding it after the update]; each pair
-// becomes one moving element (a title growing into the heading it opens). `kind` and the direction go on <html> for web.css.
+// the old one vanishing first. `kind` (push, pop, tab, refresh, theme) goes on <html> for web.css to pick the motion. `pairs`
+// are [name, old element, new element or a function finding it after the update]; each pair becomes one moving element.
 // Without support the update simply happens. Returns the transition, or null.
 let morphs = 0;
 const named = [];
-export function morph(update, { kind = 'swap', x = 0, y = 0, pairs = [] } = {}) {
-  if (!document.startViewTransition || document.hidden) { update(); return null; }
+// Firefox's View Transitions still drop or squash large snapshots, so there the router slides the pages itself instead.
+export const canMorph = !!document.startViewTransition && !CSS.supports('-moz-appearance', 'none');
+export function morph(update, { kind = 'tab', pairs = [] } = {}) {
+  if (!canMorph || document.hidden) { update(); return null; }
   const root = document.documentElement, mine = ++morphs;
   const tag = (node, name) => {
     if (!node?.isConnected || node.style.viewTransitionName) return;
-    node.style.viewTransitionName = name; if (name === 'hero') node.classList.add('vt-hero'); named.push(node);
+    node.style.viewTransitionName = name; if (name.startsWith('pin-')) node.style.viewTransitionClass = 'pin';
+    if (name === 'hero') node.classList.add('vt-hero'); named.push(node);
   };
-  const clear = () => { for (const node of named.splice(0)) { node.style.viewTransitionName = ''; node.classList.remove('vt-hero'); } };
+  const clear = () => { for (const node of named.splice(0)) { node.style.viewTransitionName = node.style.viewTransitionClass = ''; node.classList.remove('vt-hero'); } };
   clear();
-  root.dataset.vt = kind; root.style.setProperty('--vt-x', x + 'px'); root.style.setProperty('--vt-y', y + 'px');
+  root.dataset.vt = kind;
   for (const [name, from] of pairs) tag(from, name);
+  // The content pane moves as one picture that only slides sideways. If the update scrolls, --vt-dy holds the old picture where
+  // it was on screen instead of letting it jump to the top.
+  const pane = document.getElementById('view'), top = pane?.getBoundingClientRect().top;
   const transition = document.startViewTransition(() => {
     clear(); update();
     for (const [name, , to] of pairs) tag(typeof to === 'function' ? to() : to, name);
+    if (pane) root.style.setProperty('--vt-dy', top - pane.getBoundingClientRect().top + 'px');
   });
-  transition.finished.catch(() => {}).finally(() => { if (mine === morphs) { clear(); delete root.dataset.vt; } });
+  transition.finished.catch(() => {}).finally(() => { if (mine === morphs) { clear(); delete root.dataset.vt; root.style.removeProperty('--vt-dy'); } });
   transition.ready.catch(() => {});   // skipped (another change started first): the update still ran
   return transition;
 }
