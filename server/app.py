@@ -56,6 +56,7 @@ from curriculum import create_curriculum_tables, curriculum_router, map_ncea_sta
 import clock
 import review_plan
 import ocr
+import research
 import logging
 import userspace
 import library_global
@@ -929,6 +930,34 @@ def upload_resources_batch(topic_id: int, files: list[UploadFile] = File(...), c
     return {"accepted": accepted, "skipped": skipped, "duplicates": duplicates, "queued": len(accepted) - duplicates}
 
 
+@app.post("/topics/{topic_id}/research", status_code=201, dependencies=[Depends(authorised)])
+def research_topic(topic_id: int):
+    """Look the topic up on the web and add what is found as ordinary study files, one per page, each naming its address.
+    They are read and taught like uploads, and the learner can delete any that are wrong."""
+    with connect() as db:
+        row = db.execute("SELECT t.name, s.name, s.level FROM topics t JOIN subjects s ON s.id = t.subject_id WHERE t.id = %s",
+                         (topic_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, "Topic not found")
+    pages = research.find(*row, _html_text)
+    if not pages:
+        raise HTTPException(422, "No pages about this topic were found; try again later or add files yourself")
+    directory = userspace.upload_root()
+    directory.mkdir(parents=True, exist_ok=True)
+    accepted, duplicates = [], 0
+    with connect() as db:
+        if not _lock_topic_for_upload(db, topic_id):
+            raise HTTPException(404, "Topic not found")
+        for page in pages:
+            title = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", page["title"]).strip()[:150] or "page"
+            data = f"# {page['title']}\n\nSource: {page['url']}\n\n{page['text']}\n".encode()
+            stored = _store_resource(db, directory, topic_id, f"Web - {title}.md", data, "extra")
+            if stored.pop("duplicate", False):
+                duplicates += 1
+            accepted.append({**stored, "url": page["url"]})
+    return {"accepted": accepted, "duplicates": duplicates, "queued": len(accepted) - duplicates}
+
+
 @app.post("/topics/{topic_id}/resources", status_code=201, dependencies=[Depends(authorised)])
 def upload_resource(topic_id: int, file: UploadFile = File(...), category: str = Form("auto")):
     filename = (file.filename or "").replace("\\", "/").split("/")[-1]
@@ -1178,6 +1207,13 @@ class TextHTMLParser(HTMLParser):
     def handle_data(self, data):
         if not self.hidden:
             self.parts.append(data)
+
+
+def _html_text(markup):
+    parser = TextHTMLParser()
+    parser.feed(markup)
+    parser.close()
+    return "".join(parser.parts)
 
 
 def extract_xlsx(path):

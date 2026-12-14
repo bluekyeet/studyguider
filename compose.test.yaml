@@ -16,6 +16,7 @@ services:
       UPLOAD_DIR: /data/uploads
       ROUTER_BASE_URL: ${ROUTER_BASE_URL:-}
       ROUTER_API_KEY: ${ROUTER_API_KEY:-}
+      BRAVE_API_KEY: ${BRAVE_API_KEY:-}
       STUDYGUIDER_TEST_SYSTEM: "yes"
     volumes:
       - test_uploads:/data/uploads

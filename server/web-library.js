@@ -261,6 +261,18 @@ function files(body, { api, subject, topic, params }) {
     });
   };
 
+  // Research looks the topic up on the web; each page found becomes a file below, named for where it came from.
+  const research = el('section', '', 'card stack');
+  const find = el('button', 'Research this topic'); const findNote = status();
+  const findBar = el('div', '', 'toolbar'); findBar.append(find, findNote);
+  research.append(el('h2', 'Research on the web'), el('p', 'Finds pages about this topic and adds them here as files lessons can teach from. Check them, and delete any that are wrong or off the course.', 'muted'), findBar);
+  find.onclick = () => guard(find, findNote, async () => {
+    findNote.textContent = 'Searching…';
+    const result = await api(`/topics/${topic.id}/research`, { method: 'POST' });
+    findNote.textContent = `Added ${result.queued} page(s)${result.duplicates ? `, ${result.duplicates} already here` : ''}.`;
+    await load();
+  });
+
   const card = el('section', '', 'card');
   const seg = el('div', '', 'segmented'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Folder');
   const search = el('input', '', 'grow'); search.type = 'search'; search.placeholder = 'Filter by file name'; search.setAttribute('aria-label', 'Filter files by name');
@@ -272,7 +284,7 @@ function files(body, { api, subject, topic, params }) {
   const bulk = el('div', '', 'toolbar'); bulk.append(selectAll, count, delSelected);
   const list = el('ul', '', 'list'); const note = status();
   card.append(tools, bulk, list, note);
-  body.append(upload, card);
+  body.append(upload, research, card);
 
   const shown = () => items.filter(FOLDERS.find(([key]) => key === folder)[2]).filter(r => r.filename.toLowerCase().includes(filter));
   FOLDERS.forEach(([key, label]) => {

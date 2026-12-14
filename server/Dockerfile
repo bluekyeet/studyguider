@@ -14,6 +14,7 @@ COPY library_global.py .
 COPY reviews.py .
 COPY exams.py .
 COPY lessons.py .
+COPY research.py .
 COPY marking.py .
 COPY parsing.py .
 COPY usage.py .
