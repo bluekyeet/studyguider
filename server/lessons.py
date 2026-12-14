@@ -107,6 +107,9 @@ class LessonGeneration(BaseModel):
     _request_key: str | None = PrivateAttr(default=None)
     # Internal only: the planner's phase for this topic ('learn', 'exam_prep', 'maintain'); worked out here when not given.
     _phase: str | None = PrivateAttr(default=None)
+    # Internal only: a lesson in the learner's course (scheduled or automatic) rather than one asked for by query.
+    # It teaches the next passages of the material in order instead of the best search matches.
+    _in_order: bool = PrivateAttr(default=False)
 
 
 class LessonAnswer(BaseModel):
@@ -179,7 +182,7 @@ class LessonReviewRequest(BaseModel):
     standards: list[dict] = Field(default_factory=list, max_length=20)
 
 
-def lesson_router(connect, authorised, model_reply, search_resources, topic_standards):
+def lesson_router(connect, authorised, model_reply, search_resources, topic_standards, next_sources=None):
     router = APIRouter(dependencies=[Depends(authorised)])
     keys = ("id", "topic_id", "query", "lesson", "review", "review_status", "sources", "standards",
             "review_focus", "reviewer_verdict", "version", "created_at")
@@ -301,7 +304,9 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
                 WHERE t.id = %s AND c.active""", (topic_id,)).fetchone()
             if not row:
                 raise HTTPException(404, "Choose this topic in Settings first")
-        return LessonGeneration(query=row[0][:200])
+        body = LessonGeneration(query=row[0][:200])
+        body._in_order = True
+        return body
 
     @router.post("/topics/{topic_id}/lessons/automatic", status_code=201)
     def automatic_lesson(topic_id: int):
@@ -388,13 +393,18 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
                 progress(stage, message)
         report("sources", "Finding sources")
         query = body.query.strip()
-        sources = search_resources(topic_id, query)
+        # A course lesson in the learn phase carries on through the material from where the last one stopped. Exam-prep
+        # and maintenance lessons, a specific query, or a course whose material is all taught use the best search matches.
+        sources = next_sources(topic_id) if next_sources and body._in_order and body._phase in (None, "learn") else []
+        in_order = bool(sources)
+        from_beginning = in_order and sources[0].get("from_beginning", False)
+        sources = sources or search_resources(topic_id, query)
         if not sources:
             raise HTTPException(422, "No matching extracted sources; upload and extract resources first")
         # Store precisely the evidence supplied, not mutable resource references alone.
         sources = [{"resource_id": str(s["resource_id"]), "filename": s["filename"][:500],
                     "page": s["page"], "standard_number": s.get("standard_number"),
-                    "content": s["content"][:4000]} for s in sources[:5]]
+                    "content": s["content"][:4000], **({"ordinal": s["ordinal"]} if in_order else {})} for s in sources[:5]]
         standards = [{"number": s["number"], "title": s["title"][:200],
                       "description": s["description"][:4000]} for s in topic_standards(topic_id)[:20]]
         with connect() as db:
@@ -459,6 +469,14 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
                   "then work towards what that assessment actually asks for, citing the outcomes' or standards' wording and the "
                   "assessment-style questions found in the sources. State at the top what this lesson assumes the learner "
                   "already knows (previous lesson in the Learning topic) and what it unlocks next.")
+        if in_order:
+            system += (" The sources are consecutive passages of the course material, in the order the material presents "
+                       "them, continuing from where the previous lesson stopped. Teach them in that order, from the first "
+                       "passage to the last, explaining each idea and term when it first appears; do not jump ahead to "
+                       "later parts of the course or skip to exam questions the passages have not built up to.")
+            if from_beginning:
+                system += (" These passages are the very start of the material: this is the first lesson, so assume no "
+                           "prior knowledge of the topic and begin with its opening ideas and vocabulary.")
         report("writing", "Writing the lesson")
         lesson = model_reply("education", [
             {"role": "system", "content": system},

@@ -226,6 +226,7 @@ def run_due(connect, generate, now=None, phase_of=None):
         body = LessonGeneration(query=claim[0])
         body._schedule_run = (topic_id, local.date())
         body._phase = phase
+        body._in_order = True
         try:
             lesson = generate(topic_id, body)
             lesson_id = lesson["id"]

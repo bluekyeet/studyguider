@@ -3,6 +3,7 @@ import io
 import json
 import os
 import multiprocessing
+import re
 import secrets
 import sys
 import threading
@@ -1063,6 +1064,42 @@ def search_resources(topic_id: int, q: str):
              "content": row[4], "standard_number": row[5]} for row in rows]
 
 
+def _natural_key(text):
+    """'Week 2' before 'Week 10': digits compare as numbers."""
+    return [(0, int(part), "") if part.isdigit() else (1, 0, part) for part in re.split(r"(\d+)", text.casefold())]
+
+
+def next_teaching_sources(topic_id: int, limit: int = 5):
+    """The next passages of a topic's teaching material (not exam papers or marking schedules), in the order the
+    learner would read them: files by name, then page, then position on the page. Carries on after the furthest
+    passage an earlier in-order lesson taught, so lesson by lesson the course is worked through from the start.
+    Returns [] once everything has been taught, or when there is no teaching material."""
+    with connect() as db:
+        material = db.execute("""SELECT c.id, r.id, r.filename, c.page, c.ordinal
+            FROM resource_chunks c JOIN resources r ON r.id = c.resource_id
+            WHERE c.topic_id = %s AND r.status = 'extracted' AND r.category NOT IN ('exam_paper', 'exam_answers')""",
+                              (topic_id,)).fetchall()
+        # Lessons written before in-order teaching carry no ordinal, so they do not move the starting point.
+        taught = {(row[0], row[1], row[2]) for row in db.execute("""SELECT s->>'resource_id', (s->>'page')::int, (s->>'ordinal')::int
+            FROM lessons l CROSS JOIN LATERAL jsonb_array_elements(l.sources) s
+            WHERE l.topic_id = %s AND l.review_status IN ('passed', 'completed') AND s ? 'ordinal'""", (topic_id,)).fetchall()}
+        material.sort(key=lambda row: (_natural_key(row[2]), str(row[1]), row[3], row[4]))
+        reached = max((i + 1 for i, row in enumerate(material) if (str(row[1]), row[3], row[4]) in taught), default=0)
+        chosen = []
+        for row in material[reached:]:
+            # Stay within one file unless it has only a scrap left.
+            if len(chosen) >= limit or (len(chosen) >= 3 and row[1] != chosen[0][1]):
+                break
+            chosen.append(row)
+        if not chosen:
+            return []
+        text = {row[0]: row[1:] for row in db.execute("SELECT id, content, standard_number FROM resource_chunks WHERE id = ANY(%s)",
+                                                         ([row[0] for row in chosen],)).fetchall()}
+    return [{"chunk_id": row[0], "resource_id": str(row[1]), "filename": row[2], "page": row[3], "ordinal": row[4],
+             "content": text[row[0]][0], "standard_number": text[row[0]][1],
+             "from_beginning": reached == 0} for row in chosen]
+
+
 
 @app.post("/topics/{topic_id}/lesson-draft", dependencies=[Depends(authorised)])
 def lesson_draft(topic_id: int, body: LessonRequest):
@@ -1642,7 +1679,7 @@ def delete_resource(resource_id: uuid.UUID):
     return {"status": "ok"}
 
 
-lessons_router = lesson_router(connect, authorised, model_reply, search_resources, topic_standards)
+lessons_router = lesson_router(connect, authorised, model_reply, search_resources, topic_standards, next_teaching_sources)
 app.include_router(lessons_router)
 _marking = marking_router(connect, authorised, model_reply, model_reply_vision)
 app.include_router(_marking)

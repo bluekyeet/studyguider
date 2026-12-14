@@ -117,6 +117,8 @@ class Database:
                               json.loads(sources), json.loads(standards),
                               json.loads(review_focus), verdict, 1, "2026-01-01", learning_topic_id, stage))
             self.result = self.rows[-1]
+        elif "SELECT t.name FROM topics t JOIN learning_topics" in sql:
+            self.result = ("Mechanics",) if params[0] == 1 else None
         elif "SELECT 1 FROM topics" in sql:
             self.result = (1,) if params[0] == 1 else None
         elif "completed_at IS NOT NULL" in sql:
@@ -144,7 +146,7 @@ class Database:
         return self.result
 
 
-def setup(reply, sources=None):
+def setup(reply, sources=None, next_sources=None):
     db = Database()
     app = FastAPI()
     source = {"resource_id": "abc", "filename": "source.pdf", "page": 2,
@@ -154,8 +156,37 @@ def setup(reply, sources=None):
 
     app.include_router(lesson_router(lambda: db, lambda: None, model,
         lambda topic, q: [source] if sources is None else sources,
-        lambda topic: [{"number": 91171, "title": "Standard", "description": "description"}]))
+        lambda topic: [{"number": 91171, "title": "Standard", "description": "description"}], next_sources))
     return TestClient(app), db, source
+
+
+def test_course_lessons_teach_the_material_in_order():
+    calls = []
+
+    def reply(model, messages, task="general"):
+        calls.append(messages)
+        return SYNTHETIC_LESSON if model == "education" else json.dumps({"pass": True, "issues": []})
+
+    opening = [{"resource_id": "slides", "filename": "Week 1.pdf", "page": 1, "ordinal": n, "standard_number": None,
+                "content": f"Passage {n}", "from_beginning": True} for n in (1, 2)]
+    client, db, _ = setup(reply, next_sources=lambda topic: opening)
+    item = client.post("/topics/1/lessons/automatic").json()
+    # The opening passages, in order, with their position kept so the next lesson carries on after them.
+    assert [(s["page"], s["ordinal"]) for s in item["sources"]] == [(1, 1), (1, 2)]
+    assert "consecutive passages" in calls[0][0]["content"] and "very start of the material" in calls[0][0]["content"]
+
+    # A lesson asked for by query still uses the best search matches.
+    calls.clear()
+    item = client.post("/topics/1/lessons", json={"query": "momentum"}).json()
+    assert item["sources"][0]["filename"] == "source.pdf" and "ordinal" not in item["sources"][0]
+    assert "consecutive passages" not in calls[0][0]["content"]
+
+    # Once all the material has been taught, course lessons fall back to search too.
+    calls.clear()
+    client, db, _ = setup(reply, next_sources=lambda topic: [])
+    item = client.post("/topics/1/lessons/automatic").json()
+    assert item["sources"][0]["filename"] == "source.pdf"
+    assert "consecutive passages" not in calls[0][0]["content"]
 
 
 def test_generation_snapshot_and_history():
