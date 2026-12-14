@@ -932,8 +932,8 @@ def upload_resources_batch(topic_id: int, files: list[UploadFile] = File(...), c
 
 @app.post("/topics/{topic_id}/research", status_code=201, dependencies=[Depends(authorised)])
 def research_topic(topic_id: int):
-    """Look the topic up on the web and add what is found as ordinary study files, one per page, each naming its address.
-    They are read and taught like uploads, and the learner can delete any that are wrong."""
+    """Look the topic up on the web and have the model write study notes from what is found, citing each page; the notes
+    are saved as one ordinary study file ending with the sources, read and taught like an upload."""
     with connect() as db:
         row = db.execute("SELECT t.name, s.name, s.level FROM topics t JOIN subjects s ON s.id = t.subject_id WHERE t.id = %s",
                          (topic_id,)).fetchone()
@@ -942,25 +942,25 @@ def research_topic(topic_id: int):
     if not row:
         raise HTTPException(404, "Topic not found")
     pages = research.find(*row, standards, _html_text)
+    for page in pages:
+        if "pdf" in page:
+            with pymupdf.open(stream=page.pop("pdf"), filetype="pdf") as document:
+                page["text"] = research.tidy("\n".join(part.get_text() for part in document))
+    pages = [page for page in pages if page.get("text")]
     if not pages:
         raise HTTPException(422, "No pages about this topic were found; try again later or add files yourself")
+    notes = model_reply("education", research.notes_prompt(*row, standards, pages), "research", timeout=240).strip()
+    sources = "\n".join(f"{n}. [{page['title']}]({page['url']})" for n, page in enumerate(pages, 1))
+    data = f"{notes}\n\n## Sources\n\n{sources}\n".encode()
+    name = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", row[0]).strip()[:150] or "topic"
     directory = userspace.upload_root()
     directory.mkdir(parents=True, exist_ok=True)
-    accepted, duplicates = [], 0
     with connect() as db:
         if not _lock_topic_for_upload(db, topic_id):
             raise HTTPException(404, "Topic not found")
-        for page in pages:
-            title = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", page["title"]).strip()[:150] or "page"
-            if "pdf" in page:
-                stored = _store_resource(db, directory, topic_id, f"{title}.pdf", page["pdf"], "extra")
-            else:
-                data = f"# {page['title']}\n\nSource: {page['url']}\n\n{page['text']}\n".encode()
-                stored = _store_resource(db, directory, topic_id, f"Web - {title}.md", data, "extra")
-            if stored.pop("duplicate", False):
-                duplicates += 1
-            accepted.append({**stored, "url": page["url"]})
-    return {"accepted": accepted, "duplicates": duplicates, "queued": len(accepted) - duplicates}
+        stored = _store_resource(db, directory, topic_id, f"Study notes - {name}.md", data, "extra")
+    stored.pop("duplicate", None)
+    return {**stored, "sources": [{"title": page["title"], "url": page["url"]} for page in pages]}
 
 
 @app.post("/topics/{topic_id}/resources", status_code=201, dependencies=[Depends(authorised)])

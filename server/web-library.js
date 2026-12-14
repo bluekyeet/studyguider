@@ -261,15 +261,15 @@ function files(body, { api, subject, topic, params }) {
     });
   };
 
-  // Research looks the topic up on the web; each page found becomes a file below, named for where it came from.
+  // Research looks the topic up on the web and has the AI write study notes from what it finds, saved as a file below.
   const research = el('section', '', 'card stack');
-  const find = el('button', 'Research this topic'); const findNote = status();
+  const find = el('button', 'Write study notes'); const findNote = status();
   const findBar = el('div', '', 'toolbar'); findBar.append(find, findNote);
-  research.append(el('h2', 'Research on the web'), el('p', 'Finds material for this topic\'s standard numbers (NZQA\'s standard document, and web pages naming the number) and adds it here as files lessons can teach from. A topic with no standards is looked up by name. Check them, and delete any that are wrong or off the course.', 'muted'), findBar);
+  research.append(el('h2', 'Study notes from the web'), el('p', 'Finds material for this topic\'s standard numbers (NZQA\'s standard document, and web pages naming the number) and has the AI write study notes from it, citing each source. A topic with no standards is looked up by name. The notes are saved here as a file lessons can teach from; check them, and delete them if they are off the course.', 'muted'), findBar);
   find.onclick = () => guard(find, findNote, async () => {
-    findNote.textContent = 'Searching…';
+    findNote.textContent = 'Researching and writing… this can take a minute.';
     const result = await api(`/topics/${topic.id}/research`, { method: 'POST' });
-    findNote.textContent = `Added ${result.queued} page(s)${result.duplicates ? `, ${result.duplicates} already here` : ''}.`;
+    findNote.textContent = `Added ${result.filename}, from ${result.sources.length} source(s).`;
     await load();
   });
 

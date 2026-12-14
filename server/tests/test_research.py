@@ -97,3 +97,15 @@ def test_private_addresses_are_refused(url):
     assert not research._public(url)
     with pytest.raises(urllib.error.URLError):
         research._PublicRedirects().redirect_request(None, None, 302, "", {}, url)
+
+
+def test_notes_prompt_aims_at_the_standard_and_numbers_its_sources():
+    pages = [{"title": "AS91027 Algebra (NZQA standard)", "url": "https://www.nzqa.govt.nz/as91027.pdf", "text": "Criteria " * 5000},
+             {"title": "Guide", "url": "https://notes.example/guide", "text": "Factorise first."}]
+    system, user = research.notes_prompt("Algebra", "Mathematics", 1, [(91027, "Apply algebraic procedures")], pages)
+    assert "not a coding assistant" in system["content"]
+    prompt = user["content"]
+    assert "AS91027 Apply algebraic procedures" in prompt and "NCEA Level 1" in prompt and "Merit and Excellence" in prompt
+    assert "[1] AS91027 Algebra (NZQA standard) (https://www.nzqa.govt.nz/as91027.pdf)" in prompt
+    assert "[2] Guide (https://notes.example/guide)\nFactorise first." in prompt
+    assert len(prompt) < 2 * research.PROMPT_TEXT   # long sources are cut
