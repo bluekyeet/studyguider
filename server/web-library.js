@@ -261,18 +261,6 @@ function files(body, { api, subject, topic, params }) {
     });
   };
 
-  // Research looks the topic up on the web and has the AI write study notes from what it finds, saved as a file below.
-  const research = el('section', '', 'card stack');
-  const find = el('button', 'Write study notes'); const findNote = status();
-  const findBar = el('div', '', 'toolbar'); findBar.append(find, findNote);
-  research.append(el('h2', 'Study notes from the web'), el('p', 'Finds material for this topic\'s standard numbers (NZQA\'s standard document, and web pages naming the number) and has the AI write study notes from it, citing each source. A topic with no standards is looked up by name. The notes are saved here as a file lessons can teach from; check them, and delete them if they are off the course.', 'muted'), findBar);
-  find.onclick = () => guard(find, findNote, async () => {
-    findNote.textContent = 'Researching and writing… this can take a minute.';
-    const result = await api(`/topics/${topic.id}/research`, { method: 'POST' });
-    findNote.textContent = `Added ${result.filename}, from ${result.sources.length} source(s).`;
-    await load();
-  });
-
   const card = el('section', '', 'card');
   const seg = el('div', '', 'segmented'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Folder');
   const search = el('input', '', 'grow'); search.type = 'search'; search.placeholder = 'Filter by file name'; search.setAttribute('aria-label', 'Filter files by name');
@@ -284,7 +272,7 @@ function files(body, { api, subject, topic, params }) {
   const bulk = el('div', '', 'toolbar'); bulk.append(selectAll, count, delSelected);
   const list = el('ul', '', 'list'); const note = status();
   card.append(tools, bulk, list, note);
-  body.append(upload, research, card);
+  body.append(upload, card);
 
   const shown = () => items.filter(FOLDERS.find(([key]) => key === folder)[2]).filter(r => r.filename.toLowerCase().includes(filter));
   FOLDERS.forEach(([key, label]) => {

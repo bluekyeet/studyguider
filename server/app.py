@@ -56,7 +56,6 @@ from curriculum import create_curriculum_tables, curriculum_router, map_ncea_sta
 import clock
 import review_plan
 import ocr
-import research
 import logging
 import userspace
 import library_global
@@ -930,39 +929,6 @@ def upload_resources_batch(topic_id: int, files: list[UploadFile] = File(...), c
     return {"accepted": accepted, "skipped": skipped, "duplicates": duplicates, "queued": len(accepted) - duplicates}
 
 
-@app.post("/topics/{topic_id}/research", status_code=201, dependencies=[Depends(authorised)])
-def research_topic(topic_id: int):
-    """Look the topic up on the web and have the model write study notes from what is found, citing each page; the notes
-    are saved as one ordinary study file ending with the sources, read and taught like an upload."""
-    with connect() as db:
-        row = db.execute("SELECT t.name, s.name, s.level FROM topics t JOIN subjects s ON s.id = t.subject_id WHERE t.id = %s",
-                         (topic_id,)).fetchone()
-        standards = db.execute("SELECT s.number, s.title FROM standards s JOIN topic_standards ts ON ts.standard_number = s.number "
-                               "WHERE ts.topic_id = %s ORDER BY s.number", (topic_id,)).fetchall()
-    if not row:
-        raise HTTPException(404, "Topic not found")
-    pages = research.find(*row, standards, _html_text)
-    for page in pages:
-        if "pdf" in page:
-            with pymupdf.open(stream=page.pop("pdf"), filetype="pdf") as document:
-                page["text"] = research.tidy("\n".join(part.get_text() for part in document))
-    pages = [page for page in pages if page.get("text")]
-    if not pages:
-        raise HTTPException(422, "No pages about this topic were found; try again later or add files yourself")
-    notes = model_reply("education", research.notes_prompt(*row, standards, pages), "research", timeout=240).strip()
-    sources = "\n".join(f"{n}. [{page['title']}]({page['url']})" for n, page in enumerate(pages, 1))
-    data = f"{notes}\n\n## Sources\n\n{sources}\n".encode()
-    name = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", row[0]).strip()[:150] or "topic"
-    directory = userspace.upload_root()
-    directory.mkdir(parents=True, exist_ok=True)
-    with connect() as db:
-        if not _lock_topic_for_upload(db, topic_id):
-            raise HTTPException(404, "Topic not found")
-        stored = _store_resource(db, directory, topic_id, f"Study notes - {name}.md", data, "extra")
-    stored.pop("duplicate", None)
-    return {**stored, "sources": [{"title": page["title"], "url": page["url"]} for page in pages]}
-
-
 @app.post("/topics/{topic_id}/resources", status_code=201, dependencies=[Depends(authorised)])
 def upload_resource(topic_id: int, file: UploadFile = File(...), category: str = Form("auto")):
     filename = (file.filename or "").replace("\\", "/").split("/")[-1]
@@ -1212,13 +1178,6 @@ class TextHTMLParser(HTMLParser):
     def handle_data(self, data):
         if not self.hidden:
             self.parts.append(data)
-
-
-def _html_text(markup):
-    parser = TextHTMLParser()
-    parser.feed(markup)
-    parser.close()
-    return "".join(parser.parts)
 
 
 def extract_xlsx(path):
