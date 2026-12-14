@@ -937,9 +937,11 @@ def research_topic(topic_id: int):
     with connect() as db:
         row = db.execute("SELECT t.name, s.name, s.level FROM topics t JOIN subjects s ON s.id = t.subject_id WHERE t.id = %s",
                          (topic_id,)).fetchone()
+        standards = db.execute("SELECT s.number, s.title FROM standards s JOIN topic_standards ts ON ts.standard_number = s.number "
+                               "WHERE ts.topic_id = %s ORDER BY s.number", (topic_id,)).fetchall()
     if not row:
         raise HTTPException(404, "Topic not found")
-    pages = research.find(*row, _html_text)
+    pages = research.find(*row, standards, _html_text)
     if not pages:
         raise HTTPException(422, "No pages about this topic were found; try again later or add files yourself")
     directory = userspace.upload_root()
@@ -950,8 +952,11 @@ def research_topic(topic_id: int):
             raise HTTPException(404, "Topic not found")
         for page in pages:
             title = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", page["title"]).strip()[:150] or "page"
-            data = f"# {page['title']}\n\nSource: {page['url']}\n\n{page['text']}\n".encode()
-            stored = _store_resource(db, directory, topic_id, f"Web - {title}.md", data, "extra")
+            if "pdf" in page:
+                stored = _store_resource(db, directory, topic_id, f"{title}.pdf", page["pdf"], "extra")
+            else:
+                data = f"# {page['title']}\n\nSource: {page['url']}\n\n{page['text']}\n".encode()
+                stored = _store_resource(db, directory, topic_id, f"Web - {title}.md", data, "extra")
             if stored.pop("duplicate", False):
                 duplicates += 1
             accepted.append({**stored, "url": page["url"]})

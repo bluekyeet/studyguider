@@ -1,7 +1,9 @@
 """Web research for a topic: finds pages about it and returns their text, which the caller saves as ordinary study files.
 
-Wikipedia is always searched (its API needs no key). With BRAVE_API_KEY set, the open web is searched as well and the
-result pages are fetched, but only from public addresses, so a result or redirect can never reach this server's network.
+Research is tied to the topic's NCEA standard numbers: NZQA's own document for each standard is fetched, and with
+BRAVE_API_KEY set the open web is searched for each number and only pages that mention it are kept. Wikipedia can't be
+searched by number, so it is used (by the topic's name; no key needed) only for topics with no standards. Web results are fetched only from public addresses, so a result or redirect
+can never reach this server's network.
 """
 import ipaddress
 import json
@@ -53,23 +55,40 @@ def _tidy(text):
     return re.sub(r"\n\s*\n\s*(\n\s*)+", "\n\n", text).strip()[:MAX_TEXT]
 
 
-def wikipedia(query, count=2):
+def nzqa(number, title):
+    """NZQA's newest published document for an achievement standard, as a PDF page."""
+    base = "https://www.nzqa.govt.nz"
+    data, _, charset = _get(f"{base}/ncea/assessment/view-detailed.do?standardNumber={number}")
+    years = re.findall(rf'href="(/nqfdocs/ncea-resource/achievements/(\d{{4}})/as{number}\.pdf)"', data.decode(charset, "replace"))
+    if not years:
+        return []
+    url = base + max(years, key=lambda found: found[1])[0]
+    pdf, kind, _ = _get(url)
+    if kind != "application/pdf" or not pdf.startswith(b"%PDF") or len(pdf) >= MAX_BYTES:
+        return []
+    return [{"title": f"AS{number} {title} (NZQA standard)", "url": url, "pdf": pdf}]
+
+
+def wikipedia(query, count=1):
     api = "https://en.wikipedia.org/w/api.php?"
     found = json.loads(_get(api + urllib.parse.urlencode({"action": "query", "list": "search", "srsearch": query,
-                                                           "srlimit": count, "format": "json"}))[0])
+                                                           "srlimit": count + 2, "format": "json"}))[0])
     pages = []
     for hit in found.get("query", {}).get("search", []):
+        if len(pages) == count:
+            break
         title = hit["title"]
-        body = json.loads(_get(api + urllib.parse.urlencode({"action": "query", "prop": "extracts", "explaintext": 1,
+        body = json.loads(_get(api + urllib.parse.urlencode({"action": "query", "prop": "extracts|pageprops", "explaintext": 1,
                                                              "titles": title, "format": "json", "redirects": 1}))[0])
-        text = _tidy(next(iter(body.get("query", {}).get("pages", {}).values()), {}).get("extract", ""))
-        if len(text) >= MIN_TEXT:
+        page = next(iter(body.get("query", {}).get("pages", {}).values()), {})
+        text = _tidy(page.get("extract", ""))
+        if len(text) >= MIN_TEXT and "disambiguation" not in page.get("pageprops", {}):
             pages.append({"title": title, "url": "https://en.wikipedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_")),
                           "text": text})
     return pages
 
 
-def web(query, html_text, count=3):
+def web(query, html_text, count=3, mention=None):
     key = os.environ.get("BRAVE_API_KEY", "")
     if not key:
         return []
@@ -86,6 +105,8 @@ def web(query, html_text, count=3):
                 return None
             text = data.decode(charset, "replace")
             text = _tidy(html_text(text) if kind == "text/html" else text)
+            if mention and not re.search(rf"(?<!\d){mention}(?!\d)", text):
+                return None   # about some other standard
             return {"title": result.get("title") or result["url"], "url": result["url"], "text": text} if len(text) >= MIN_TEXT else None
         except (OSError, LookupError, ValueError):
             return None
@@ -94,13 +115,18 @@ def web(query, html_text, count=3):
         return [page for page in pool.map(fetch, results) if page][:count]
 
 
-def find(topic, subject, level, html_text):
-    """Pages about a topic, each {"title", "url", "text"}: Wikipedia first, then the open web when a key is set."""
+def find(topic, subject, level, standards, html_text):
+    """Pages about a topic, each {"title", "url"} with "text" or "pdf": for each of its standards (number, title) NZQA's
+    document and web pages naming that number. With no standards, the web and Wikipedia are searched by the topic's name."""
+    searches = [lambda n=number, t=title: nzqa(n, t) for number, title in standards]
+    searches += [lambda n=number, t=title: web(f'"{n}" NCEA {t}', html_text, 2, mention=n) for number, title in standards]
+    if not standards:
+        searches += [lambda: web(f"{topic} {subject} NCEA Level {level}", html_text), lambda: wikipedia(topic)]
     pages = []
-    for search in (lambda: wikipedia(f"{topic} {subject}"), lambda: web(f"{topic} {subject} NCEA Level {level}", html_text)):
+    for search in searches:
         try:
             pages += search()
         except (OSError, ValueError, KeyError):
-            pass   # one source being down leaves the other's pages
+            pass   # one source being down leaves the others' pages
     seen = set()
     return [p for p in pages if not (p["url"] in seen or seen.add(p["url"]))]

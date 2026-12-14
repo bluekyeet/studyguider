@@ -9,21 +9,34 @@ import research
 ARTICLE = "Momentum is mass times velocity. " * 40
 
 
+searched = []
+STANDARD_PAGE = """<a href="/nqfdocs/ncea-resource/achievements/2017/as91027.pdf">2017</a>
+<a href="/nqfdocs/ncea-resource/achievements/2019/as91027.pdf">2019</a> <a href="/nqfdocs/ncea-resource/achievements/2019/as91028.pdf">x</a>"""
+
+
 def fake_get(pages):
     def get(url, headers=None):
         parts = urllib.parse.urlsplit(url)
         query = dict(urllib.parse.parse_qsl(parts.query))
         if parts.hostname == "en.wikipedia.org" and query.get("list") == "search":
-            return json.dumps({"query": {"search": [{"title": "Momentum"}, {"title": "Stub"}]}}).encode(), "application/json", "utf-8"
+            searched.append(query["srsearch"])
+            return json.dumps({"query": {"search": [{"title": "Momentum (disambiguation)"}, {"title": "Stub"}, {"title": "Momentum"}]}}).encode(), "application/json", "utf-8"
         if parts.hostname == "en.wikipedia.org":
-            text = ARTICLE if query["titles"] == "Momentum" else "Too short."
-            return json.dumps({"query": {"pages": {"1": {"extract": text}}}}).encode(), "application/json", "utf-8"
+            text = "Too short." if query["titles"] == "Stub" else ARTICLE
+            props = {"disambiguation": ""} if query["titles"] == "Momentum (disambiguation)" else {}
+            return json.dumps({"query": {"pages": {"1": {"extract": text, "pageprops": props}}}}).encode(), "application/json", "utf-8"
+        if parts.hostname == "www.nzqa.govt.nz" and parts.path.endswith(".pdf"):
+            return b"%PDF-1.4 " + parts.path.encode(), "application/pdf", "utf-8"
+        if parts.hostname == "www.nzqa.govt.nz":
+            return STANDARD_PAGE.encode() if query["standardNumber"] == "91027" else b"<p>none</p>", "text/html", "utf-8"
         if parts.hostname == "api.search.brave.com":
+            searched.append(query["q"])
             assert headers["X-Subscription-Token"] == "key"
             return json.dumps({"web": {"results": [{"title": t, "url": u} for t, u in pages]}}).encode(), "application/json", "utf-8"
         if url.endswith(".pdf"):
             return b"%PDF", "application/pdf", "utf-8"
-        return f"<html><script>bad()</script><p>{ARTICLE}</p></html>".encode(), "text/html", "utf-8"
+        number = " AS91027" if "standard" in url else ""
+        return f"<html><script>bad()</script><p>{ARTICLE}{number}</p></html>".encode(), "text/html", "utf-8"
     return get
 
 
@@ -34,10 +47,28 @@ def html_text(markup):
 def test_wikipedia_needs_no_key(monkeypatch):
     monkeypatch.delenv("BRAVE_API_KEY", raising=False)
     monkeypatch.setattr(research, "_get", fake_get([]))
-    pages = research.find("Momentum", "Physics", 2, html_text)
-    # Short articles are dropped; the page keeps its address so the learner can check it.
+    searched.clear()
+    pages = research.find("Momentum", "Physics", 2, [], html_text)
+    # Searched by the topic alone (the subject pulls in loosely related articles); short and disambiguation pages are
+    # dropped, and the page keeps its address.
+    assert searched == ["Momentum"]
     assert [(p["title"], p["url"]) for p in pages] == [("Momentum", "https://en.wikipedia.org/wiki/Momentum")]
     assert pages[0]["text"].startswith("Momentum is mass")
+
+
+def test_research_follows_the_topics_standard_numbers(monkeypatch):
+    monkeypatch.setenv("BRAVE_API_KEY", "key")
+    monkeypatch.setattr(research, "_get", fake_get([
+        ("Guide", "https://notes.example/standard-guide"), ("Other", "https://notes.example/other-topic")]))
+    monkeypatch.setattr(research, "_public", lambda url: True)
+    searched.clear()
+    pages = research.find("Algebra", "Mathematics", 1, [(91027, "Apply algebraic procedures"), (91999, "Unpublished")], html_text)
+    # NZQA's newest document for each standard that has one, then only web pages naming that number; Wikipedia can't
+    # be searched by number, so it is left out.
+    assert pages[0]["url"] == "https://www.nzqa.govt.nz/nqfdocs/ncea-resource/achievements/2019/as91027.pdf"
+    assert pages[0]["title"] == "AS91027 Apply algebraic procedures (NZQA standard)" and pages[0]["pdf"].startswith(b"%PDF")
+    assert [p["url"] for p in pages[1:]] == ["https://notes.example/standard-guide"]
+    assert searched == ['"91027" NCEA Apply algebraic procedures', '"91999" NCEA Unpublished']
 
 
 def test_web_pages_are_fetched_only_from_public_addresses(monkeypatch):
@@ -46,9 +77,9 @@ def test_web_pages_are_fetched_only_from_public_addresses(monkeypatch):
         ("Notes", "https://notes.example/momentum"), ("Inside", "http://10.0.0.5/admin"),
         ("Paper", "https://notes.example/paper.pdf"), ("Wiki", "https://en.wikipedia.org/wiki/Momentum")]))
     monkeypatch.setattr(research, "_public", lambda url: not url.startswith("http://10."))
-    pages = research.find("Momentum", "Physics", 2, html_text)
-    assert [p["url"] for p in pages] == ["https://en.wikipedia.org/wiki/Momentum", "https://notes.example/momentum"]
-    assert "bad()" not in pages[1]["text"]
+    pages = research.find("Momentum", "Physics", 2, [], html_text)
+    assert [p["url"] for p in pages] == ["https://notes.example/momentum", "https://en.wikipedia.org/wiki/Momentum"]
+    assert "bad()" not in pages[0]["text"]
 
 
 def test_one_source_failing_leaves_the_other(monkeypatch):
@@ -58,7 +89,7 @@ def test_one_source_failing_leaves_the_other(monkeypatch):
             raise urllib.error.URLError("down")
         return fake_get([])(url, headers)
     monkeypatch.setattr(research, "_get", get)
-    assert [p["title"] for p in research.find("Momentum", "Physics", 2, html_text)] == ["Momentum"]
+    assert [p["title"] for p in research.find("Momentum", "Physics", 2, [], html_text)] == ["Momentum"]
 
 
 @pytest.mark.parametrize("url", ["http://127.0.0.1/", "http://localhost:5432/", "http://169.254.169.254/latest", "file:///etc/passwd", "ftp://x/"])

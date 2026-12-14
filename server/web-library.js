@@ -265,7 +265,7 @@ function files(body, { api, subject, topic, params }) {
   const research = el('section', '', 'card stack');
   const find = el('button', 'Research this topic'); const findNote = status();
   const findBar = el('div', '', 'toolbar'); findBar.append(find, findNote);
-  research.append(el('h2', 'Research on the web'), el('p', 'Finds pages about this topic and adds them here as files lessons can teach from. Check them, and delete any that are wrong or off the course.', 'muted'), findBar);
+  research.append(el('h2', 'Research on the web'), el('p', 'Finds material for this topic\'s standard numbers (NZQA\'s standard document, and web pages naming the number) and adds it here as files lessons can teach from. A topic with no standards is looked up by name. Check them, and delete any that are wrong or off the course.', 'muted'), findBar);
   find.onclick = () => guard(find, findNote, async () => {
     findNote.textContent = 'Searching…';
     const result = await api(`/topics/${topic.id}/research`, { method: 'POST' });
