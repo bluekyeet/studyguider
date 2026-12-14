@@ -2,13 +2,18 @@ import hashlib
 import io
 import json
 import os
+import multiprocessing
 import secrets
+import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
 from zipfile import BadZipFile, ZipFile
+from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
@@ -85,6 +90,65 @@ def connect_account():
 def all_user_ids():
     with connect_account() as db:
         return [r[0] for r in db.execute("SELECT id FROM users ORDER BY id").fetchall()]
+
+
+# Reading files (PyMuPDF layout parsing and in-process OCR, Whisper) holds the GIL for
+# seconds at a time, which froze every other request in this process for up to 18 s
+# while an upload was read. That work runs in one separate process instead; the API
+# process only waits on it. One process, so files are still read one at a time.
+_extraction_pool = None
+_extraction_lock = threading.Lock()
+
+
+def _extraction_ready():
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s: [extraction] %(message)s")
+
+
+def _as_account(user_id, function, args):
+    with userspace.as_user(user_id):
+        return function(*args)
+
+
+def _main_survives_spawn():
+    # A spawned process re-runs the parent's main script. The server's (uvicorn, or any
+    # `python -m` package) is guarded; ad-hoc check scripts (tests/*_check.py, `python -`)
+    # are not, so under them files are read in this process as before.
+    main = sys.modules["__main__"]
+    name = getattr(getattr(main, "__spec__", None), "name", None) or ""
+    return name == "__main__" or name.endswith(".__main__") or Path(getattr(main, "__file__", "") or "").name == "uvicorn"
+
+
+def in_extraction_process(function, *args):
+    """Run a module-level function in the extraction process, inside the caller's account."""
+    global _extraction_pool
+    if not _main_survives_spawn():
+        return function(*args)
+    with _extraction_lock:
+        if _extraction_pool is None:
+            _extraction_pool = ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn"), initializer=_extraction_ready)
+        pool = _extraction_pool
+    try:
+        return pool.submit(_as_account, userspace.current_user.get(), function, args).result()
+    except BrokenProcessPool:
+        # A native crash (or the out-of-memory killer) takes only the extraction process
+        # down; the next call starts a fresh one and the worker retries the file later.
+        with _extraction_lock:
+            if _extraction_pool is pool:
+                _extraction_pool = None
+        raise HTTPException(500, "The file reader stopped unexpectedly; it will be retried")
+
+
+def stop_extraction_process():
+    global _extraction_pool
+    with _extraction_lock:
+        pool, _extraction_pool = _extraction_pool, None
+    if pool is not None:
+        # Python 3.13 has no terminate_workers(); an interrupted file stays 'extracting'
+        # and is recovered manually (docs/job-recovery.md), as before.
+        processes = list((pool._processes or {}).values())
+        pool.shutdown(wait=False, cancel_futures=True)
+        for process in processes:
+            process.terminate()
 
 
 def rename_to_glossary(db):
@@ -240,7 +304,7 @@ async def lifespan(app):
                     topics = [row[0] for row in db.execute("""SELECT DISTINCT r.topic_id FROM resources r JOIN paper_import_runs p ON p.paper_id = r.id
                         WHERE p.parser_version < %s AND NOT r.is_global""", (paper_import.PARSER_VERSION,)).fetchall()]
                 for topic_id in topics:
-                    if any(r.get("status") == "imported" for r in paper_import.import_topic_papers(connect, topic_id) or []):
+                    if any(r.get("status") == "imported" for r in in_extraction_process(paper_import.import_topic_papers, connect, topic_id) or []):
                         import mathtext
                         mathtext.kick(connect, model_reply_vision, topic_id)    # equations in the re-read wording are restored again
 
@@ -263,6 +327,7 @@ async def lifespan(app):
     finally:
         stop.set()
         extraction_stop.set()
+        stop_extraction_process()       # first, so a worker waiting on a file returns at once
         thread.join(timeout=2)
         extraction_thread.join(timeout=2)
 
@@ -776,6 +841,17 @@ def _store_resource(db, directory: Path, topic_id: int, filename: str, data: byt
             "suffix": suffix}
 
 
+def _lock_topic_for_upload(db, topic_id: int):
+    """Hold the topic for the rest of an upload's transaction; False if it does not exist.
+
+    Only uploads to the same topic wait for each other (so the sha256 duplicate check
+    sees the earlier file). FOR KEY SHARE still stops the topic being deleted, but,
+    unlike FOR UPDATE, lets notes, lessons, files and topic edits go ahead meanwhile.
+    """
+    db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"{userspace.search_path()}:upload:{topic_id}",))
+    return db.execute("SELECT 1 FROM topics WHERE id = %s FOR KEY SHARE", (topic_id,)).fetchone() is not None
+
+
 @app.post("/topics/{topic_id}/resources/batch", status_code=201, dependencies=[Depends(authorised)])
 def upload_resources_batch(topic_id: int, files: list[UploadFile] = File(...), category: str = Form("auto")):
     """Upload several files, or one .zip holding several files, in a single request.
@@ -792,7 +868,7 @@ def upload_resources_batch(topic_id: int, files: list[UploadFile] = File(...), c
         raise HTTPException(413, f"At most {MAX_BATCH_FILES} files per upload")
     uploaded = expanded = 0  # request-wide totals, on top of the per-file limits
     with connect() as db:
-        if not db.execute("SELECT 1 FROM topics WHERE id = %s FOR UPDATE", (topic_id,)).fetchone():
+        if not _lock_topic_for_upload(db, topic_id):
             raise HTTPException(404, "Topic not found")
         for upload in files:
             filename = (upload.filename or "").replace("\\", "/").split("/")[-1]
@@ -871,7 +947,7 @@ def upload_resource(topic_id: int, file: UploadFile = File(...), category: str =
     created = False
     try:
         with connect() as db:
-            if not db.execute("SELECT 1 FROM topics WHERE id = %s FOR UPDATE", (topic_id,)).fetchone():
+            if not _lock_topic_for_upload(db, topic_id):
                 raise HTTPException(404, "Topic not found")
             with path.open("xb") as destination:
                 created = True
@@ -1180,6 +1256,22 @@ def _docx_text(document):
 
 @app.post("/resources/{resource_id}/extract", dependencies=[Depends(authorised)])
 def extract_resource(resource_id: uuid.UUID):
+    result, imported_topic = in_extraction_process(_extract_and_import, resource_id)
+    if imported_topic is not None:
+        # Kicked here, not in the extraction process: their once-per-topic guards and the
+        # model-call limit (usage.model_slot) are per process and live in this one.
+        try:
+            import splitting
+            splitting.kick(connect, model_reply_reliable, imported_topic)      # so rapid practice is ready when the learner opens it
+            import mathtext
+            mathtext.kick(connect, model_reply_vision, imported_topic)          # equations the PDF text lost, read from the page images
+        except Exception:
+            log.exception("Could not start processing the imported papers")
+    return result
+
+
+def _extract_and_import(resource_id: uuid.UUID):
+    """Runs in the extraction process: read the file, then pair and import papers. Returns (result, topic id if papers were imported)."""
     recording = None
     try:
         with connect() as db:
@@ -1215,14 +1307,11 @@ def extract_resource(resource_id: uuid.UUID):
     if topic:
         try:
             if any(r.get("status") == "imported" for r in import_topic_papers(connect, topic[0]) or []):
-                import splitting
-                splitting.kick(connect, model_reply_reliable, topic[0])      # so rapid practice is ready when the learner opens it
-                import mathtext
-                mathtext.kick(connect, model_reply_vision, topic[0])          # equations the PDF text lost, read from the page images
+                return result, topic[0]
         except Exception:
             import logging
             logging.getLogger(__name__).exception("Automatic paper import failed after extraction")
-    return result
+    return result, None
 
 
 @app.post("/topics/{topic_id}/import-papers", dependencies=[Depends(authorised)])
@@ -1232,7 +1321,7 @@ def import_papers(topic_id: int):
     with connect() as db:
         if not db.execute("SELECT 1 FROM topics WHERE id = %s", (topic_id,)).fetchone():
             raise HTTPException(404, "Topic not found")
-    return {"results": import_topic_papers(connect, topic_id)}
+    return {"results": in_extraction_process(import_topic_papers, connect, topic_id)}
 
 
 @app.post("/admin/backfill-cut-scores", dependencies=[Depends(authorised)])
@@ -1522,7 +1611,7 @@ def set_resource_category(resource_id: uuid.UUID, body: dict = Body(...)):
     if category in {"exam_paper", "exam_answers"}:
         try:
             from paper_import import import_topic_papers
-            import_topic_papers(connect, row[0])       # the file is now a paper or schedule, so pair and import it
+            in_extraction_process(import_topic_papers, connect, row[0])       # the file is now a paper or schedule, so pair and import it
         except Exception:
             import logging
             logging.getLogger(__name__).exception("Paper import after a category change failed")

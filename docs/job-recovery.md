@@ -14,6 +14,12 @@
   provider did not finish. Do not reconcile using query/time similarity alone.
 - API shutdown waits only briefly for daemon workers. Shutdown returning is not
   proof that every instance's in-flight model/extraction work has stopped.
+- File reading (text, OCR, transcription, paper import) runs in one child process of
+  the API (`in_extraction_process` in `server/app.py`) so it cannot stall requests.
+  Shutdown terminates that child. The file it was reading is marked failed and
+  retried automatically if the API notices in time (the child is known to have
+  exited, so its uncommitted work rolled back); otherwise it stays `extracting`
+  until recovered as below.
 - Manual lesson requests are idempotent only when the client sends an `Idempotency-Key`
   header (8-128 characters of letters, digits and `. _ : -`). The key is claimed before
   any model call and completed in the same transaction that saves the lesson, so a retry

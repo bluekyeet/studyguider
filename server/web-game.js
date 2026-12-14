@@ -1,7 +1,7 @@
 // Rewards: points from correct work, a gacha and shop for cosmetic collectables, a dressable character and leaderboards.
 // All art is drawn by the server (/game/art/...), so this page only places images and sends choices.
 import { el, json } from './web-exam-shared.js';
-import { countUp } from './web-common.js';
+import { countUp, morph } from './web-common.js';
 
 const RARITY = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythic'];
 const SUBS = [['', 'Character'], ['gacha', 'Gacha'], ['shop', 'Shop'], ['boards', 'Leaderboards']];
@@ -89,7 +89,7 @@ export async function renderGame(container, api, params) {
 
   // --- The banner every section shares: who you are, what you have, where to go -----------------------------------------
   function banner() {
-    const hero = el('header', '', 'game-hero');
+    const hero = el('header', '', 'game-hero'); hero.dataset.morph = 'game-hero';   // holds still between the Rewards sections
     const portrait = el('div', '', 'hero-portrait'); portrait.append(picture(avatarUrl(me.outfit, me.skin, me.build), 'Your character'));
     const middle = el('div', '', 'hero-text');
     middle.append(el('p', 'Rewards', 'eyebrow'), el('h1', 'Your collection'));
@@ -143,7 +143,7 @@ export async function renderGame(container, api, params) {
     const slots = el('div', '', 'slot-strip'); slots.setAttribute('role', 'tablist');
     for (const s of me.catalog.slots) {
       const count = me.catalog.by_slot[s.id].owned;
-      const b = button('', `slot${s.id === slot ? ' on' : ''}${count ? '' : ' none'}`, () => { slot = s.id; draw(); });
+      const b = button('', `slot${s.id === slot ? ' on' : ''}${count ? '' : ' none'}`, () => { slot = s.id; morph(draw, { kind: 'refresh' }); });
       b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(s.id === slot));
       b.append(picture(itemUrl(s.icon), ''), el('span', s.name), el('small', String(count)));
       slots.append(b);
@@ -269,12 +269,12 @@ export async function renderGame(container, api, params) {
     page.append(head);
     const slots = el('div', '', 'slot-strip');
     for (const s of me.catalog.slots) {
-      const b = button('', `slot${s.id === shopState.slot ? ' on' : ''}`, () => { shopState.slot = s.id; draw(); });
+      const b = button('', `slot${s.id === shopState.slot ? ' on' : ''}`, () => { shopState.slot = s.id; morph(draw, { kind: 'refresh' }); });
       b.append(picture(itemUrl(s.icon), ''), el('span', s.name)); slots.append(b);
     }
     const rarities = el('div', '', 'segmented small');
     for (const [value, label] of [[-1, 'All'], [0, 'Common'], [1, 'Uncommon'], [2, 'Rare']]) {
-      const b = button(label, value === shopState.rarity ? 'on' : '', () => { shopState.rarity = value; draw(); }); b.setAttribute('aria-pressed', String(value === shopState.rarity)); rarities.append(b);
+      const b = button(label, value === shopState.rarity ? 'on' : '', () => { shopState.rarity = value; morph(draw, { kind: 'refresh' }); }); b.setAttribute('aria-pressed', String(value === shopState.rarity)); rarities.append(b);
     }
     page.append(slots, rarities);
     const grid = el('div', '', 'item-grid'); const more = el('div', '', 'toolbar center');

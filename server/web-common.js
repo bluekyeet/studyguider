@@ -421,6 +421,32 @@ export function countUp(node, to, { format = n => String(Math.round(n)), duratio
   requestAnimationFrame(frame);
 }
 
+// One change, animated as one: where the browser has View Transitions the old screen and the new one move together instead of
+// the old one vanishing first. `pairs` are [name, old element, new element or a function finding it after the update]; each pair
+// becomes one moving element (a title growing into the heading it opens). `kind` and the direction go on <html> for web.css.
+// Without support the update simply happens. Returns the transition, or null.
+let morphs = 0;
+const named = [];
+export function morph(update, { kind = 'swap', x = 0, y = 0, pairs = [] } = {}) {
+  if (!document.startViewTransition || document.hidden) { update(); return null; }
+  const root = document.documentElement, mine = ++morphs;
+  const tag = (node, name) => {
+    if (!node?.isConnected || node.style.viewTransitionName) return;
+    node.style.viewTransitionName = name; if (name === 'hero') node.classList.add('vt-hero'); named.push(node);
+  };
+  const clear = () => { for (const node of named.splice(0)) { node.style.viewTransitionName = ''; node.classList.remove('vt-hero'); } };
+  clear();
+  root.dataset.vt = kind; root.style.setProperty('--vt-x', x + 'px'); root.style.setProperty('--vt-y', y + 'px');
+  for (const [name, from] of pairs) tag(from, name);
+  const transition = document.startViewTransition(() => {
+    clear(); update();
+    for (const [name, , to] of pairs) tag(typeof to === 'function' ? to() : to, name);
+  });
+  transition.finished.catch(() => {}).finally(() => { if (mine === morphs) { clear(); delete root.dataset.vt; } });
+  transition.ready.catch(() => {});   // skipped (another change started first): the update still ran
+  return transition;
+}
+
 
 // ---- the signed-in account ---------------------------------------------------------------------
 export const session = {

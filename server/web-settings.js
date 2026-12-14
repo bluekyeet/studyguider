@@ -1,5 +1,5 @@
 // Settings: what to study, how to teach it, and AI usage. Library content lives in Library.
-import { session } from './web-common.js';
+import { session, morph } from './web-common.js';
 const el = (tag, text = '', className = '') => {
   const node = document.createElement(tag);
   if (text !== '') node.textContent = text;
@@ -30,7 +30,7 @@ function appearance(card) {
     group.replaceChildren();
     for (const [value, label] of [['light', 'Light'], ['dark', 'Dark'], ['system', 'System']]) {
       const b = el('button', label); b.type = 'button'; b.setAttribute('aria-pressed', String(value === read()));
-      b.onclick = () => { try { localStorage.setItem('theme', value); } catch {} applyTheme(); draw(); };
+      b.onclick = () => { try { localStorage.setItem('theme', value); } catch {} morph(() => { applyTheme(); draw(); }, { kind: 'theme' }); };   // the whole screen crossfades to the new colours
       group.append(b);
     }
   };

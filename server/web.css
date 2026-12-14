@@ -319,8 +319,10 @@ body.signed-out .sidebar{display:none}
 @keyframes grow{from{transform:scaleX(0)}}
 
 /* Pages arrive as one piece, from the direction they are entered (the router sets .entering and --ex / --ey). Nothing inside
-   pops in on its own, so a screen never builds up element by element. A background refresh of a list never replays this. */
-#view>section.entering{animation:enter .45s var(--ease-out) both}
+   pops in on its own, so a screen never builds up element by element. A background refresh of a list never replays this.
+   Where View Transitions run the router marks the page .morphed and the change is animated below instead. */
+#view>section.entering:not(.morphed){animation:enter .45s var(--ease-out) both}
+.reader-main.still{animation:none}
 
 /* Reader and exams: the next section or question slides in rather than snapping. */
 .reader-main{animation:enter .42s var(--ease-out) both}
@@ -329,6 +331,8 @@ body.signed-out .sidebar{display:none}
 .exam-part{animation:fade .5s var(--ease-out) both}
 .ai-box,.exam-figure,.math-preview:not([hidden]){animation:pop .4s var(--ease-out) both;transform-origin:top left}
 .empty,.card[data-new]{animation:pop .45s var(--ease-out) both}
+/* They arrive with their page, not after it. */
+.entering :is(.ai-box,.exam-figure,.math-preview,.empty,.card[data-new]){animation:none}
 
 /* Navigation: one pill glides to the current page. */
 .sidebar nav{position:relative}
@@ -363,7 +367,53 @@ summary::marker{transition:transform .3s var(--ease-spring)}
 .state{transition:color .3s var(--ease-out)}
 .state::before{transition:background .3s var(--ease-out)}
 
+/* Moving between pages (View Transitions, set up by morph() in web-common.js): the page being left and the one arriving move
+   together, out one way and in from the other, while the sidebar, menu and test-system chrome hold still. A title that was
+   followed grows into the heading it opens; tab bars and blocks both pages share glide into place. --vt-x / --vt-y carry
+   the direction. Only the root and a few named parts are captured, so the snapshots stay viewport-sized. */
+@keyframes vt-out{to{opacity:0;transform:translate(calc(var(--vt-x,0px) * -.5),calc(var(--vt-y,0px) * -.5))}}
+@keyframes vt-in{from{opacity:0;transform:translate(var(--vt-x,0px),var(--vt-y,0px))}}
+::view-transition{background:var(--bg)}
+::view-transition-group(*){animation-duration:.3s;animation-timing-function:var(--ease-out)}
+::view-transition-old(*),::view-transition-new(*){animation-duration:.24s}
+html:is([data-vt=page],[data-vt=swap])::view-transition-old(root){animation:vt-out .2s var(--ease-out) both;mix-blend-mode:normal}
+html:is([data-vt=page],[data-vt=swap])::view-transition-new(root){animation:vt-in .3s var(--ease-out) both;mix-blend-mode:normal}
+/* A refresh in place may shift the layout, so the new state shows at once and only the old one fades off it, briefly. */
+html[data-vt=refresh]::view-transition-old(root){animation:fade .12s var(--ease-out) reverse both}
+html[data-vt=refresh]::view-transition-new(root){animation:none}
+html[data-vt=theme]::view-transition-old(root),html[data-vt=theme]::view-transition-new(root){animation-duration:.35s}
+/* Named only while a change runs: a permanent name would make the phone menu a backdrop root and lose its blur. */
+html:is([data-vt=page],[data-vt=swap]) .sidebar{view-transition-name:sidebar}
+html:is([data-vt=page],[data-vt=swap]) .test-banner{view-transition-name:test-banner}
+html:is([data-vt=page],[data-vt=swap]) .report-button{view-transition-name:report-button}
+@media(max-width:800px){html:is([data-vt=page],[data-vt=swap]) .sidebar nav{view-transition-name:menu}}
+::view-transition-group(sidebar),::view-transition-group(menu),::view-transition-group(test-banner),::view-transition-group(report-button){animation:none}
+::view-transition-old(sidebar),::view-transition-old(menu),::view-transition-old(test-banner),::view-transition-old(report-button){animation:none;opacity:0}
+::view-transition-new(sidebar),::view-transition-new(menu),::view-transition-new(test-banner),::view-transition-new(report-button){animation:none}
+/* The followed title and the heading are sized to their text so the morph scales words, not a full-width box. */
+.vt-hero{width:fit-content;max-width:100%}
+::view-transition-group(hero){animation-duration:.34s}
+
+/* Browsers without View Transitions: the page being left fades out as a layer over the arriving one (see leave() in web.js). */
+#view.swapping{position:relative}
+#view>section.leaving{position:absolute;left:0;right:0;overflow:hidden;pointer-events:none;z-index:1;animation:leave .2s var(--ease-out) both}
+@keyframes leave{to{opacity:0;transform:translate(calc(var(--ex,0px) * -.5),calc(var(--ey,0px) * -.5))}}
+
+/* Tiles, tabs and menu links answer a press at once. */
+.tile{transition:border-color .2s var(--ease-out),box-shadow .25s var(--ease-out),transform .35s var(--ease-spring)}
+.tile:hover{transform:translateY(-2px);box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.tile:active{transform:scale(.98);transition-duration:.08s}
+.tabs a{transition:color .2s var(--ease-out),border-color .25s var(--ease-out)}
+.crumbs a{transition:color .2s var(--ease-out)}
+.sidebar nav a:active svg{transform:scale(.92);transition-duration:.08s}
+.game .segmented a,.game .segmented button{transition:background .25s var(--ease-out),color .2s var(--ease-out),transform .35s var(--ease-spring)}
+.game .segmented a:active,.game .segmented button:active:not(:disabled){transform:scale(.95);transition-duration:.08s}
+
 @media(prefers-reduced-motion:reduce){
+  /* A quick crossfade in place of movement. */
+  ::view-transition-group(*){animation:none!important}
+  ::view-transition-old(root),::view-transition-old(hero){animation:fade .15s linear reverse both!important}
+  ::view-transition-new(root),::view-transition-new(hero){animation:fade .15s linear both!important}
   *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;transition-delay:0ms!important;scroll-behavior:auto!important}
 }
 

@@ -1,4 +1,4 @@
-import { mathText, mathInput, autosave, stash, sha256Hex, aiBox, readable, inlineMath, hintButton } from './web-common.js';
+import { mathText, mathInput, autosave, stash, sha256Hex, aiBox, readable, inlineMath, hintButton, morph } from './web-common.js';
 import { answerBox } from './web-answer.js';
 
 const element = (tag, text = '', className = '') => {
@@ -91,7 +91,6 @@ export async function renderLessons(container, api, params) {
     try {
       const lessons = await api('/lessons');
       if (disposed) return;
-      active = null; drafts.clear(); content.replaceChildren();
       // Lessons belong to the day they were prepared, in New Zealand time.
       const day = value => new Intl.DateTimeFormat('en-CA', { timeZone: 'Pacific/Auckland' }).format(new Date(value));
       const today = day(new Date());
@@ -104,10 +103,15 @@ export async function renderLessons(container, api, params) {
         carried.set(lesson.topic_id, lesson);
       }
       const todays = [...fresh, ...carried.values()];
+      // A saved reading position means this lesson was started, perhaps on another device. Everything is fetched before the
+      // reader or old feed is replaced, so the change is one step.
+      const where = todays.length ? await Promise.all(todays.map(lesson => api(`/lessons/${lesson.id}/progress`).catch(() => null))) : [];
+      if (disposed) return;
+      const parts = [], titles = new Map();
       const head = element('div', '', 'page-head'); const title = element('div');
       title.append(element('h1', 'Today’s lessons'),
         element('p', new Intl.DateTimeFormat('en-NZ', { timeZone: 'Pacific/Auckland', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()), 'muted'));
-      head.append(title); content.append(head);
+      head.append(title); parts.push(head);
       // Older lessons stay reachable, collapsed so the page remains about today.
       const earlier = () => {
         const older = lessons.filter(lesson => !todays.includes(lesson));
@@ -116,10 +120,10 @@ export async function renderLessons(container, api, params) {
         const rows = element('div', '', 'stack');
         for (const lesson of older) {
           const row = element('div', '', 'toolbar');
-          row.append(element('span', lesson.created_at ? day(lesson.created_at) : '', 'chip'),
-            element('span', `${lesson.subject} · ${lesson.topic}`, 'muted'),
+          const name = element('span', `${lesson.subject} · ${lesson.topic}`, 'muted');
+          row.append(element('span', lesson.created_at ? day(lesson.created_at) : '', 'chip'), name,
             element('span', lesson.completed_at ? 'Completed' : 'Not finished', `chip ${lesson.completed_at ? 'ok' : 'warn'}`),
-            button('Open', () => open(lesson)));
+            button('Open', () => open(lesson, name)));
           rows.append(row);
         }
         box.append(rows);
@@ -131,32 +135,33 @@ export async function renderLessons(container, api, params) {
           ? 'No lessons were prepared for today. A new one is made overnight for each topic you are learning.'
           : 'No lessons yet. Choose the topics you are learning in Settings and your first lesson will be ready tomorrow.'));
         const settings = element('a', 'Choose topics in Settings'); settings.href = '#settings'; empty.append(settings);
-        content.append(empty);
-        const past = earlier(); if (past) content.append(past);
-        return;
+        parts.push(empty);
+      } else {
+        const left = todays.filter(lesson => !lesson.completed_at).length;
+        parts.push(element('p', left ? `${todays.length - left} of ${todays.length} done` : 'All of today’s lessons are done. Well done.', 'muted'));
+        const grid = element('div', '', 'card-grid wide');
+        for (const [position, lesson] of todays.entries()) {
+          const started = !lesson.completed_at && (where[position]?.section || 0) > 0;
+          const card = element('article', '', 'card stack lesson-card');
+          const done = Boolean(lesson.completed_at);
+          const tags = element('div', '', 'toolbar');
+          tags.append(element('span', `${lesson.subject} · ${lesson.topic}`, 'chip'), element('span', done ? 'Completed' : started ? 'In progress' : 'To do', `chip ${done ? 'ok' : 'warn'}`));
+          if (carried.get(lesson.topic_id) === lesson) tags.append(element('span', `From ${day(lesson.created_at)}`, 'chip'));
+          const name = element('h2', readable(lesson.query)); titles.set(lesson.id, name);
+          card.append(tags, name, button(done ? 'Review lesson' : started ? 'Continue lesson' : 'Start lesson', () => open(lesson, name), done ? '' : 'primary'));
+          grid.append(card);
+        }
+        parts.push(grid);
       }
-      // A saved reading position means this lesson was started, perhaps on another device.
-      const where = await Promise.all(todays.map(lesson => api(`/lessons/${lesson.id}/progress`).catch(() => null)));
-      const left = todays.filter(lesson => !lesson.completed_at).length;
-      content.append(element('p', left ? `${todays.length - left} of ${todays.length} done` : 'All of today’s lessons are done. Well done.', 'muted'));
-      const grid = element('div', '', 'card-grid wide');
-      for (const [position, lesson] of todays.entries()) {
-        const started = !lesson.completed_at && (where[position]?.section || 0) > 0;
-        const card = element('article', '', 'card stack lesson-card');
-        const done = Boolean(lesson.completed_at);
-        const tags = element('div', '', 'toolbar');
-        tags.append(element('span', `${lesson.subject} · ${lesson.topic}`, 'chip'), element('span', done ? 'Completed' : started ? 'In progress' : 'To do', `chip ${done ? 'ok' : 'warn'}`));
-        if (carried.get(lesson.topic_id) === lesson) tags.append(element('span', `From ${day(lesson.created_at)}`, 'chip'));
-        card.append(tags, element('h2', readable(lesson.query)),
-          button(done ? 'Review lesson' : started ? 'Continue lesson' : 'Start lesson', () => open(lesson), done ? '' : 'primary'));
-        grid.append(card);
-      }
-      content.append(grid);
-      const past = earlier(); if (past) content.append(past);
+      const past = earlier(); if (past) parts.push(past);
+      // Back from the reader, its heading settles into the lesson's card as the feed slides in from the left.
+      const from = active && content.querySelector('.reader-main h1'), was = active?.id;
+      const show = () => { if (disposed) return; active = null; drafts.clear(); content.replaceChildren(...parts); };
+      if (from) morph(show, { x: -40, pairs: [['hero', from, () => titles.get(was)]] }); else show();
     } finally { loading = false; }
   }
 
-  async function open(summary) {
+  async function open(summary, from) {
     if (loading || !canLeave()) return;
     loading = true;
     try {
@@ -194,7 +199,9 @@ export async function renderLessons(container, api, params) {
       const saved = Math.min(Math.max(Number(progress.section) || 0, 0), chunks.length - 1);
       active = { ...lesson, chunks, completed_at: summary.completed_at, history: [], questionDraft: '', replies: [], position: { saved, revision: progress.revision || 0 } };
       current = saved;
-      showLesson();
+      // From the feed the lesson's title grows into the reader's heading as the reader slides in from the right.
+      if (from?.isConnected) morph(() => { if (!disposed) showLesson(); }, { x: 40, pairs: [['hero', from, () => content.querySelector('.reader-main h1')]] });
+      else showLesson();
     } finally { loading = false; }
   }
 
@@ -271,6 +278,7 @@ export async function renderLessons(container, api, params) {
 
     const main = element('div', '', 'reader-main stack');
     if (readerStep) { main.style.setProperty('--ex', readerStep * 28 + 'px'); main.style.setProperty('--ey', '0px'); }
+    if (document.documentElement.dataset.vt) main.classList.add('still');   // the whole change is already animating
     const card = element('article', '', 'card stack');
     card.append(inlineMath(readable(chunk.title), 'h2'), rendered(chunk.body));
     const banner = element('div', '', 'toolbar');

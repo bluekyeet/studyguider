@@ -8,7 +8,7 @@ import {renderSettings} from './web-settings.js';
 import {renderAccount} from './web-account.js';
 import {renderGame} from './web-game.js';
 import {renderPlan} from './web-plan.js';
-import {session, avatar, library, LIBRARY_PATHS} from './web-common.js';
+import {session, avatar, library, LIBRARY_PATHS, morph} from './web-common.js';
 
 const $ = id => document.getElementById(id);
 async function api(path, options={}) {
@@ -60,6 +60,35 @@ function placePill() {
   if (first) requestAnimationFrame(() => requestAnimationFrame(() => { pill.style.transition = ''; }));
 }
 window.addEventListener('resize', placePill);
+// The last link followed inside the page, so its title can grow into the heading of the page it opens.
+let followed = null;
+document.addEventListener('click', event => { followed = event.target.closest?.('#view a[href^="#"]') || null; }, true);
+const heading = root => root.querySelector('.page-head h1') || root.querySelector('h1');
+const titleOf = link => link.querySelector('strong, h2, h3') || link;
+// What the page being left and the one arriving share, as pairs that become one moving element: the title followed and the
+// heading it opens (or, going back, the heading and the link to it), and tab bars or marked blocks both pages have.
+function shared(old, next, left) {
+  const pairs = [], before = old && heading(old), after = heading(next);
+  const link = followed?.isConnected && old?.contains(followed) && followed.getAttribute('href') === location.hash ? followed : null;
+  followed = null;
+  const back = !link && before && [...next.querySelectorAll('a[href^="#"]')].find(a => { const to = a.getAttribute('href').slice(1); return to === left || left.startsWith(to + '&'); });
+  if (link && after) pairs.push(['hero', titleOf(link), after]);
+  else if (back) pairs.push(['hero', before, titleOf(back)]);
+  else if (before && after && before.textContent === after.textContent) pairs.push(['hero', before, after]);
+  for (const node of old?.querySelectorAll('nav[aria-label], [data-morph]') || []) {
+    const key = node.dataset.morph ? `[data-morph="${CSS.escape(node.dataset.morph)}"]` : `nav[aria-label="${CSS.escape(node.getAttribute('aria-label'))}"]`;
+    const twin = next.querySelector(key); if (twin) pairs.push(['part-' + pairs.length, node, twin]);
+  }
+  return pairs;
+}
+// Without View Transitions the page being left stays as a layer over the new one while it fades out, pinned where it was scrolled.
+function leave(old, ex, ey, y) {
+  const view = $('view');
+  old.classList.add('leaving'); old.style.top = -y + 'px'; old.style.height = y + innerHeight + 'px';
+  old.style.setProperty('--ex', ex + 'px'); old.style.setProperty('--ey', ey + 'px');
+  view.classList.add('swapping'); view.prepend(old);
+  setTimeout(() => { old.remove(); if (!view.querySelector('.leaving')) view.classList.remove('swapping'); }, 260);
+}
 async function route() {
   if (!ready) return;
   const [path, query = ''] = (location.hash.slice(1) || 'home').split('?');
@@ -71,6 +100,7 @@ async function route() {
     history.replaceState(null,'','#'+activePage); return;
   }
   // The same address again is a refresh in place (for example after saving): no entrance animation, scroll position kept.
+  const left = activePage;
   const same = (location.hash.slice(1) || page) === activePage;
   activePage = location.hash.slice(1) || page;
   if (cleanup) { cleanup(); cleanup=null; }
@@ -80,21 +110,32 @@ async function route() {
   });
   placePill();
   $('notice').textContent = '';
-  // The page being left stays on screen, untouched, until the next one has its content; then the two swap in one step. Nothing
-  // blanks or flashes while data loads, and a loading bar only appears if the wait is long.
+  // The page being left stays on screen, untouched, until the next one has its content; then the two change over together, the
+  // old one moving out as the new one moves in. Nothing blanks while data loads, and a loading bar only appears if the wait is long.
   const mine = ++routeId;
   library.scope = page === 'library';
+  const view = $('view'), old = [...view.children].find(node => !node.hidden && !node.classList.contains('leaving')) || null;
   const container = document.createElement('section'); if (!same) container.className = 'entering'; container.hidden = true;
-  for (const node of $('view').children) if (!node.hidden) node.inert = true;
-  $('view').append(container); $('view').dataset.loading = '1';
+  for (const node of view.children) if (!node.hidden) node.inert = true;
+  view.append(container); view.dataset.loading = '1';
   const [ex, ey] = same ? [0, 0] : arrival(place(page, sub, params));
   container.style.setProperty('--ex', ex + 'px'); container.style.setProperty('--ey', ey + 'px');
   try { const result = await ({home:renderHome,plan:renderPlan,lessons:renderLessons,reviews:renderReviews,exams:renderExams,rewards:renderGame,library:renderLibrary,settings:renderSettings,account:renderAccount}[page] || renderHome)(container,api,params); if (container.isConnected && typeof result === 'function') cleanup=result; else if (typeof result === 'function') result(); }
   catch(error) { if (container.isConnected) $('notice').textContent = error.message; }
-  if (mine === routeId) {
-    $('view').replaceChildren(container); container.hidden = false; delete $('view').dataset.loading;
+  if (mine !== routeId) { container.remove(); return; }
+  const swap = () => {
+    if (mine !== routeId) { container.remove(); return; }
+    view.replaceChildren(container); container.hidden = false; delete view.dataset.loading;
     if (!same) window.scrollTo(0, 0);
-  } else container.remove();
+  };
+  if (document.startViewTransition) {
+    // The arrival moves a little further than the old fallback slide: the old page is moving out at the same time.
+    const shown = morph(swap, same ? { kind: 'refresh' } : { kind: 'page', x: ex * 1.5, y: ey * 1.5, pairs: shared(old, container, left) });
+    if (shown && !same) container.classList.add('morphed');
+  } else {
+    const y = window.scrollY; swap();
+    if (old && !same && !matchMedia('(prefers-reduced-motion: reduce)').matches) leave(old, ex, ey, y);
+  }
   // The entrance animation belongs to arriving on a page; later refreshes of its lists must not replay it.
   setTimeout(() => container.classList.remove('entering'), 1000);
 }
