@@ -19,7 +19,11 @@ from fastapi import HTTPException
 from scheduler import run_due
 
 
+import lesson_quality
 import userspace
+
+# These drafts are deliberately short: this checks plumbing, so the one-off request to expand a thin lesson is skipped.
+lesson_quality.teaching_depth_issues = lambda text: []
 
 ACCOUNT = 900001                      # a throwaway account (its own schema) so the real accounts' data is never touched
 application.provision_account(ACCOUNT)
