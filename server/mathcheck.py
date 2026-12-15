@@ -179,7 +179,7 @@ def arithmetic_problems(text):
                 continue
             if not _close(computed, other, sign == "≈"):
                 problems.append({"claim": f"{expression} {sign} {result}", "computed": round(computed, 6), "stated": evaluate(other)})
-    return problems + carried_problems(text) + unit_problems(text)
+    return problems + carried_problems(text) + derivative_problems(text) + unit_problems(text)
 
 
 def carried_problems(text):
@@ -204,6 +204,154 @@ def carried_problems(text):
     return problems
 
 
+_CALLS = {"exp": math.exp, "ln": math.log, "sin": math.sin, "cos": math.cos, "tan": math.tan, "sqrt": math.sqrt}
+_X_TOKEN = re.compile(r"\s*(\d+\.?\d*|\.\d+|exp|ln|sin|cos|tan|sqrt|x|[-+*/^()])")
+_SAMPLES = (-1.73, -0.61, 0.37, 0.83, 1.41, 2.29, 3.17)
+
+
+def _value_at(node, x):
+    if isinstance(node, ast.Expression):
+        return _value_at(node.body, x)
+    if isinstance(node, ast.Name) and node.id == "x":
+        return x
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+        return float(node.value)
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
+        value = _value_at(node.operand, x)
+        return -value if isinstance(node.op, ast.USub) else value
+    if isinstance(node, ast.BinOp) and type(node.op) in _OPS:
+        left, right = _value_at(node.left, x), _value_at(node.right, x)
+        if isinstance(node.op, ast.Pow) and (abs(right) > 64 or abs(left) > 1e12):
+            raise _Unsafe("power too large")
+        value = _OPS[type(node.op)](left, right)
+        if isinstance(value, complex):
+            raise _Unsafe("not a real number")
+        return value
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in _CALLS and len(node.args) == 1 and not node.keywords:
+        return _CALLS[node.func.id](_value_at(node.args[0], x))
+    raise _Unsafe(type(node).__name__)
+
+
+def function_of_x(latex):
+    """A function of x written in LaTeX ("e^{-2x}(4 - 4x)", "-\\frac{1}{x^2} + 6x^{-4}") as a parsed expression, or None when it
+    has anything else in it (another letter, a bracket it cannot read) or no x at all."""
+    text = plain(latex).replace("[", "(").replace("]", ")").replace("\\{", "(").replace("\\}", ")")
+    text = re.sub(r"\\(ln|sin|cos|tan|exp)(?![A-Za-z])", r" \1 ", text)
+    text = re.sub(r"(?<![A-Za-z])e\s*\^\s*\(", "exp(", text)
+    text = re.sub(r"(?<![A-Za-z])e\s*\^\s*(x|\d)", r"exp(\1)", text)       # e^x; "e^2x" is e squared times x
+    text = re.sub(r"(?<![A-Za-z])e(?![A-Za-z])", "exp(1)", text)
+    text = re.sub(r"\b(ln|sin|cos|tan)\s+x(?![\w(^])", r"\1(x)", text)
+    tokens, position = [], 0
+    while position < len(text.rstrip()):
+        match = _X_TOKEN.match(text, position)
+        if not match:
+            return None
+        tokens.append(match.group(1))
+        position = match.end()
+    if "x" not in tokens:
+        return None
+    source = ""
+    for index, token in enumerate(tokens):
+        before = tokens[index - 1] if index else ""
+        if before in _CALLS and token != "(":
+            return None                  # "\sin 2x": which part is the argument is not clear
+        if (before == "x" or before == ")" or re.fullmatch(r"[\d.]+", before)) and (token in ("x", "(") or token in _CALLS or re.fullmatch(r"[\d.]+", token)):
+            if re.fullmatch(r"[\d.]+", before) and re.fullmatch(r"[\d.]+", token):
+                return None
+            source += "*"                # "4x", "e^{-2x}(4 - 4x)", "2(x + 1)": side by side is times
+        source += "**" if token == "^" else token
+    if len(source) > 300:
+        return None
+    try:
+        tree = ast.parse(source, mode="eval")
+    except SyntaxError:
+        return None
+    return tree
+
+
+def _at(tree, x):
+    try:
+        value = _value_at(tree, x)
+    except (_Unsafe, ZeroDivisionError, OverflowError, ValueError, TypeError, RecursionError):
+        return None
+    return value if abs(value) < 1e8 else None
+
+
+def _slope(tree, x, order):
+    """The order-th derivative of the expression at x, by central differences."""
+    h = 1e-5 if order == 1 else 1e-4
+    points = [_at(tree, x + h), _at(tree, x), _at(tree, x - h)]
+    if None in points:
+        return None
+    return (points[0] - points[2]) / (2 * h) if order == 1 else (points[0] - 2 * points[1] + points[2]) / h ** 2
+
+
+def _derivative_name(piece):
+    """("f", 1) for "f'(x)", ("y", 2) for "\\frac{d^2y}{dx^2}", ("f", 0) for "f(x)", or None."""
+    name = re.sub(r"\s+", "", piece)
+    name = re.sub(r"\^\{?((?:\\prime)+)\}?", lambda m: "'" * m.group(1).count("prime"), name).replace("\\prime", "'")
+    match = re.fullmatch(r"([fgh])('{0,2})\(x\)", name) or re.fullmatch(r"(y)('{0,2})", name)
+    if match:
+        return match.group(1), len(match.group(2))
+    match = re.fullmatch(r"\\d?frac\{d(?:\^\{?2\}?)?y\}\{dx(\^\{?2\}?)?\}|dy/dx", name)
+    if match:
+        return "y", 2 if match.group(1) else 1
+    return None
+
+
+def derivative_problems(text):
+    """A stated derivative that is not the derivative of the function: round 20's "$f(x) = e^{-2x}(4 - 4x)$ ... $f'(x) =
+    e^{-2x}(4 - 4x)$". Each f'(x), f''(x), dy/dx or d²y/dx² written as a function of x is compared, at several values of x, with
+    the slope of the latest f(x) or y written before it. A common-mistakes section, or a line about a mistake, is left alone."""
+    problems, known, section = [], {}, ""
+    for line in (text or "").splitlines():
+        heading = re.match(r"\s*#{1,6}\s*(.*)", line)
+        if heading:
+            section = heading.group(1)
+        # A new section or numbered question has its own function: Hei Mahi "1. ... f(x) = 4x^3 ...", "3. ... f'(x) = 6x^{-2} ...".
+        if heading or re.match(r"\s*\d{1,2}[.)]\s", line):
+            known = {}
+        if re.search(r"(?i)mistake|misconception|\berror|pitfall", section) or re.search(r"(?i)mistake|\bwrong|incorrect|\berror|instead of", line):
+            continue
+        for math_text in re.findall(r"\$\$?([^$]+)\$\$?", line):
+            math_text = re.sub(r"\\[,;:! ]", " ", math_text)
+            math_text = re.sub(r"\\text\{[^{}]*\}|\\(?:quad|qquad|implies|Rightarrow|Longrightarrow|therefore|approx|neq|ne|leq?|geq?)(?![A-Za-z])|[,;<>≈&]|\\\\", "\n", math_text)
+            for chain in math_text.splitlines():
+                pieces = chain.split("=")
+                named = _derivative_name(pieces[0]) if len(pieces) > 1 else None
+                if not named:
+                    continue
+                letter, order = named
+                for piece in pieces[1:]:
+                    tree = function_of_x(piece)
+                    if tree is None:
+                        continue
+                    if order == 0:
+                        known[letter] = {0: tree}
+                        continue
+                    lower = max((k for k in known.get(letter, {}) if k < order), default=None)
+                    if lower is None:
+                        known.setdefault(letter, {})[order] = tree
+                        continue
+                    checked = []
+                    for x in _SAMPLES:
+                        slope, stated = _slope(known[letter][lower], x, order - lower), _at(tree, x)
+                        if slope is not None and stated is not None:
+                            checked.append((x, slope, stated, abs(slope - stated) > 1e-4 * max(1.0, abs(slope))))
+                    wrong = [c for c in checked if c[3]]
+                    function = re.sub(r"\s+", " ", pieces[0].strip())
+                    if len(checked) >= 3 and len(wrong) * 2 > len(checked):
+                        if any(p["claim"] == f"{function} = {piece.strip()}" for p in problems):
+                            continue
+                        x, slope, stated, _ = wrong[0]
+                        problems.append({"claim": f"{function} = {piece.strip()}", "computed": slope, "stated": stated,
+                                         "message": f"The working states {function} = {piece.strip()}, but that is not the derivative of what it "
+                                                    f"differentiates: at x = {x:g} the derivative is {_number(slope)}, while this gives {_number(stated)}."})
+                    elif len(checked) >= 3:
+                        known[letter][order] = tree
+    return problems
+
+
 def unit_problems(text):
     """Conversions within one unit that are wrong: "2.5 km = 250 m", "350 mL = 3.5 L"."""
     problems = []
@@ -224,7 +372,7 @@ def unit_problems(text):
 
 def describe(problems, limit=6):
     """Problems as sentences for a writer to fix, or for a learner to see as a warning."""
-    return [f"The working states {p['claim']}, but that comes to {_number(p['computed'])}, not {_number(p['stated'])}."
+    return [p.get("message") or f"The working states {p['claim']}, but that comes to {_number(p['computed'])}, not {_number(p['stated'])}."
             for p in problems[:limit]]
 
 

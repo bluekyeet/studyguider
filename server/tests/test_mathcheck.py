@@ -64,6 +64,39 @@ def test_wrong_working_is_found(text, computed):
     assert found and abs(found[0]["computed"] - computed) < 0.01, found
 
 
+def test_a_wrong_derivative_is_found():
+    # Round 20: the "derivative" written was the function itself, and the second derivative was really the first.
+    lesson = ("Find the stationary point of $f(x) = e^{-2x}(4 - 4x)$.\n"
+              "$$f'(x) = e^{-2x}(4 - 4x)$$\n"
+              "$$f''(x) = e^{-2x}(8x - 12)$$\n")
+    found = mathcheck.derivative_problems(lesson)
+    assert [p["claim"] for p in found] == ["f'(x) = e^{-2x}(4 - 4x)", "f''(x) = e^{-2x}(8x - 12)"]
+    assert "not the derivative" in mathcheck.issues(lesson)[0]
+    # A sign slipped inside one step of the product rule.
+    slip = ("Differentiate $f'(x) = e^{-2x} - 2x e^{-2x}$:\n"
+            "$f''(x) = -2e^{-2x} - [2e^{-2x} + (-2x)(-2e^{-2x})] = e^{-2x}(4x - 4)$.")
+    assert [p["claim"] for p in mathcheck.derivative_problems(slip)] == ["f''(x) = -2e^{-2x} - [2e^{-2x} + (-2x)(-2e^{-2x})]"]
+    given = r"Given $\frac{dy}{dx} = e^{-3x}(6 - 3x)$ and $\frac{d^2y}{dx^2} = e^{-3x}(9x - 27)$, find the stationary point."
+    assert mathcheck.derivative_problems(given)
+
+
+@pytest.mark.parametrize("text", [
+    "$f(x) = x^{-1} - 2x^{-3}$\n$$f'(x) = -1x^{-2} - 2(-3x^{-4}) = -x^{-2} + 6x^{-4} = -\\frac{1}{x^2} + \\frac{6}{x^4}$$\n"
+    "$$f''(x) = 2x^{-3} - 24x^{-5} = \\frac{2}{x^3} - \\frac{24}{x^5}$$\nSet $f'(x) = 0$.",
+    r"For $f(x) = x e^{-2x}$: $f'(x) = u'v + uv' = 1(e^{-2x}) + x(-2e^{-2x}) = e^{-2x}(1 - 2x)$.",
+    r"$y = (2x + 1)^4$ so $\frac{dy}{dx} = 4(2x + 1)^3 \times 2 = 8(2x + 1)^3$ and $y = \sqrt{x} = x^{\frac{1}{2}}$, $\frac{dy}{dx} = \frac{1}{2}x^{-\frac{1}{2}}$",
+    r"$f(x) = \ln x + \sin(2x)$, so $f'(x) = \frac{1}{x} + 2\cos(2x)$",
+    # Each numbered question has its own function.
+    "1. What is the derivative of $f(x) = 4x^3 - 2x^{-2}$?\n3. What is $f''(x)$ if $f'(x) = 6x^{-2} - 12x^{-4}$?",
+    # A common mistake is shown wrong on purpose.
+    "$f(x) = x^3$\n## Common Mistakes\n- Writing $f'(x) = 3x^3$.",
+    "$f(x) = x^3$. A mistake is to write $f'(x) = x^2$.",
+    r"$f(x) = ax^2 + bx$, so $f'(x) = 2ax + b$",                       # other letters: not checked
+])
+def test_right_derivatives_and_things_that_are_not_derivatives_pass(text):
+    assert mathcheck.derivative_problems(text) == []
+
+
 def test_nothing_unsafe_is_ever_evaluated():
     assert mathcheck.evaluate("__import__('os').system('echo hi')") is None
     assert mathcheck.evaluate("9 ** 9 ** 9") is None
