@@ -298,6 +298,12 @@ def teaching_depth_issues(text):
             issues.append("Each output block must be exactly what the code above it prints; a program with no print statement "
                           "prints nothing, so add the print line or remove the output.")
             break
+    # Round 20's mechanics example "slides down without slipping" then left out rotation; without slipping means rolling.
+    slides = re.search(r"(?i)\bslid(?:e|es|ing)\b[^.\n]{0,40}\bwithout (?:slipping|slip)\b", teaching)
+    if slides:
+        issues.append(f"'{slides.group()}' mixes two cases: 'without slipping' means the object rolls, which needs the "
+                      "rotational kinetic energy term. Say 'slides without rotating' (or 'frictionless') for sliding, or "
+                      "'rolls without slipping' and include rotation.")
     # Round 20's assert failed on line 5 of the program but the output said "line 6".
     for code, output in re.findall(r"(?ims)^\s*```\s*(?!text|output|console|plain)[a-z+#]+\s*$(.*?)^\s*```\s*$\s*"
                                    r"(?:[^\n`]*\n){0,2}\s*```\s*(?:text|output|console|plain)?\s*$(.*?)^\s*```", teaching):

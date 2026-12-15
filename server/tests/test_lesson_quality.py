@@ -721,3 +721,12 @@ def test_an_assert_failure_names_the_line_the_assert_is_on():
     assert not any("assert failed on line" in issue for issue in teaching_depth_issues(right))
     glibc = full.replace("Solve $x + 4 = 9$.", program.replace("{}", "main: main.c:7: get_element: Assertion `index >= 0' failed."))
     assert any("line 7" in issue for issue in teaching_depth_issues(glibc))
+
+
+def test_sliding_without_slipping_is_sent_back():
+    full = (HEI_MAHI + "## Explanation\n" + "word " * 1000 + "\n### Worked Example 1\nSolve $2x^2 - 7x + 3 = 0$.\n"
+            "### Worked Example 2\nSolve $x + 4 = 9$.\n" + practice_sections(3))
+    slides = full.replace("Solve $x + 4 = 9$.", "A block slides down the ramp without slipping, so $mgh = \frac{1}{2}mv^2$.")
+    assert any("rolls" in issue for issue in teaching_depth_issues(slides))
+    assert not teaching_depth_issues(full.replace("Solve $x + 4 = 9$.", "A ball rolls down without slipping. A block slides "
+                                                  "without rotating."))
