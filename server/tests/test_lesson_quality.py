@@ -237,6 +237,14 @@ def test_outputs_match_code_and_your_turns_do_not_copy_examples():
     assert any("Your Turn 2 sets a worked example's problem again" in issue
                for issue in practice_issues(restated(rect.replace(" in ", " inside "))))
     assert not practice_issues(restated(rect.replace("three", "four").replace("3W", "4W")))
+    # The same parabola and points in other words is a copy too; the general quadratic, shared, is not.
+    parabola = "Find $a$ and $c$ for $y = ax^2 - 4x + c$ through $(1, 1)$ and $(3, 5)$, using $y = ax^2 + bx + c$.\n"
+    same = full.replace("Solve $x + 4 = 9$.\n", parabola).replace("### Your Turn 2\n", "### Your Turn 2\nA parabola "
+        "$y = ax^2 - 4x + c$ passes through $(1, 1)$ and $(3, 5)$. Find its equation.\n")
+    assert any("Your Turn 2 sets a worked example's problem again ($(1,1)$, $(3,5)$, $y=ax^2-4x+c$)" in issue
+               for issue in practice_issues(same))
+    assert not practice_issues(same.replace("$(3, 5)$. Find", "$(2, 7)$. Find").replace("- 4x", "+ 6x", 2)
+                               .replace("$y = ax^2 + 6x + c$ through", "$y = ax^2 - 4x + c$ through"))
     inside =full.replace("### Your Turn 2\n", "### Your Turn 2\n**Worked Example for Your Turn 2:**\nSolve $x + 1 = 2$.\n")
     assert any("Your Turn 2 contains a worked example" in issue for issue in practice_issues(inside))
     template = full.replace("### Your Turn 1\n", "### Worked Example for Your Turn 1\nStep 1: add.\n### Your Turn 1\n", 1)

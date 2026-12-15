@@ -368,6 +368,16 @@ def practice_issues(text):
     # Round 19's reviser left a copy in place through three attempts when the issue did not say which Your Turn it was.
     issues = [f"Your Turn {copied[0]} repeats a worked example's ${copied[1]}$; practise the same method on a different "
               f"problem with different values."] if copied else []
+    # Round 20's l2algebra Your Turn 3 was Worked Example 5's parabola $y = ax^2 - 4x + c$ through $(1, 1)$ and $(3, 5)$:
+    # an equation that looks like a formula and two points, none of which the check above counts.
+    pieces = lambda t: {g for f in maths(t) if len(g := re.sub(r"\s+", "", f)) >= 5 and re.search(r"\d", g)}
+    worked = [pieces(b) for b in re.findall(r"(?ims)^#{2,4} +worked example[^\n]*$(.*?)(?=^#{1,4} |\Z)", teaching)]
+    issues += [f"Your Turn {n} sets a worked example's problem again ({', '.join(sorted(f'${p}$' for p in shared))}); "
+               f"practise the same method on a different problem with different values."
+               for n, body in enumerate(yours, 1) if not (copied and copied[0] == n)
+               for shared in [max((pieces(body) & w for w in worked), key=len, default=set())] if len(shared) >= 3
+               # Formulae such as $h = at^2 + bt + c$ are reused on purpose; a problem has its own numbers.
+               and sum(max(numbers(p), default=0) > 2 for p in shared) >= 2]
     # Round 19's reviser, asked for a worked example before a Your Turn, put "**Worked Example for Your Turn 2:**" inside it.
     inside = [n for n, body in enumerate(re.findall(r"(?ims)^#{1,3} your\s+turn[^\n]*$(.*?)(?=^#{1,3} |\Z)", text), 1)
               if re.search(r"(?im)^\W*worked example", body)]
