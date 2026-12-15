@@ -437,8 +437,10 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
         query = body.query.strip()
         # A course lesson in the learn phase carries on through the material from where the last one stopped. Exam-prep
         # and maintenance lessons, a specific query, or a course whose material is all taught use the best search matches.
-        sources = next_sources(topic_id) if next_sources and body._in_order and body._phase in (None, "learn") else []
+        course = bool(next_sources and body._in_order and body._phase in (None, "learn"))
+        sources = next_sources(topic_id) if course else []
         in_order = bool(sources)
+        all_taught = course and not in_order
         from_beginning = in_order and sources[0].get("from_beginning", False)
         sources = sources or search_resources(topic_id, query)
         if not sources:
@@ -534,6 +536,16 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
             if from_beginning:
                 system += (" These passages are the very start of the material: this is the first lesson, so assume no "
                            "prior knowledge of the topic and begin with its opening ideas and vocabulary.")
+        if all_taught:
+            system += (" Every passage of the course material has already been taught in earlier lessons, so these sources "
+                       "are ones the learner has met before: consolidate and extend them rather than starting the topic again.")
+        if previous and not from_beginning:
+            system += (" The learner has already been taught previous_lesson and completed_lessons: do not teach their ideas "
+                       "again from the start. Recap them in a few lines, then spend the lesson on what is new to the learner. "
+                       "Where the sources cover something an earlier lesson already taught, go beyond it with harder cases, "
+                       "new contexts and assessment-style application, and with what learner_answers show the learner got "
+                       "wrong or found hard or said they did not understand, so each lesson moves the learner forward. Never "
+                       "reuse a problem from previous_lesson or learner_answers; give fresh numbers and situations.")
         report("writing", "Writing the lesson")
         lesson = model_reply("education", [
             {"role": "system", "content": system},

@@ -124,6 +124,8 @@ def test_a_lesson_answer_with_a_graph_is_checked_with_its_image():
     assert result["feedback"] == "Partly correct: the intercepts are right."
     assert seen["task"] == "lesson-answer-check" and "[Graph 1: see image panel 1]" in seen["prompt"]
     assert answer_media.GUIDANCE[:40] in seen["prompt"]
+    # A doubt the learner writes in their answer is answered, not passed over as a complete answer.
+    assert "answer that doubt directly" in seen["prompt"]
     assert Image.open(io.BytesIO(seen["image"])).format == "PNG"
 
 

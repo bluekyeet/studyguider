@@ -194,6 +194,7 @@ def test_course_lessons_teach_the_material_in_order():
     item = client.post("/topics/1/lessons", json={"query": "momentum"}).json()
     assert item["sources"][0]["filename"] == "source.pdf" and "ordinal" not in item["sources"][0]
     assert "consecutive passages" not in calls[0][0]["content"]
+    assert "already been taught in earlier lessons" not in calls[0][0]["content"]
 
     # Once all the material has been taught, course lessons fall back to search too.
     calls.clear()
@@ -201,6 +202,23 @@ def test_course_lessons_teach_the_material_in_order():
     item = client.post("/topics/1/lessons/automatic").json()
     assert item["sources"][0]["filename"] == "source.pdf"
     assert "consecutive passages" not in calls[0][0]["content"]
+    # ...and say so, so the lesson consolidates and extends the material rather than teaching it from the start again.
+    assert "already been taught in earlier lessons" in calls[0][0]["content"]
+
+
+def test_a_later_lesson_moves_on_from_what_the_learner_was_taught():
+    calls = []
+
+    def reply(model, messages, task="general"):
+        calls.append(messages)
+        return SYNTHETIC_LESSON if model == "education" else json.dumps({"pass": True, "issues": []})
+
+    client, db, _ = setup(reply)
+    client.post("/topics/1/lessons", json={"query": "first"})
+    assert "do not teach their ideas again" not in calls[0][0]["content"]
+    calls.clear()
+    client.post("/topics/1/lessons", json={"query": "second"})
+    assert "do not teach their ideas again" in calls[0][0]["content"]
 
 
 def test_generation_snapshot_and_history():
