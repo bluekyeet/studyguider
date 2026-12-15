@@ -523,10 +523,11 @@ def sign_problems(text):
     "$F_R = F_c - F_g$" and then "the normal reaction force is reduced ($F_R = F_g - F_c$)", the crest form."""
     problems, seen = [], {}
     for number, line in enumerate((text or "").splitlines()):
-        if re.match(r"\s*#{1,6}\s", line):
+        # Round 21's mechanics lesson gave the crest form in one labelled bullet and the dip form in the next.
+        if re.match(r"\s*(?:#{1,6}\s|(?:[-*+]|\d+[.)])\s+\*\*)", line):
             seen = {}
         # A line that sets a form against another case or a mistake is comparing them, not contradicting itself.
-        contrast = re.search(r"(?i)crest|whereas|compared|instead|wrong|mistake|incorrect", line)
+        contrast = re.search(r"(?i)crest|\bdip\b|trough|whereas|compared|instead|wrong|mistake|incorrect", line)
         for left, a, b in re.findall(rf"\$\$?\s*({_TERM})\s*=\s*({_TERM})\s*-\s*({_TERM})\s*\$", line):
             key = (left.replace("{", "").replace("}", ""), a.replace("{", "").replace("}", ""), b.replace("{", "").replace("}", ""))
             earlier = seen.get((key[0], key[2], key[1]))

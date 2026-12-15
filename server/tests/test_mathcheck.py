@@ -126,6 +126,10 @@ def test_a_quantity_given_with_both_signs_is_found():
                 "### Common mistakes\n$v = u - a$\nWrong: $v = a - u$.\n"
                 "### Bottom\n$F_R = F_c - F_g$\n### Crest\n$F_R = F_g - F_c$\n")
     assert mathcheck.sign_problems(compared) == []
+    # Round 21's lesson gave each case its own labelled bullet.
+    bullets = ("- **Over the crest of a hill**: the net inward force is:\n  $$F_c = F_g - F_R$$\n"
+               "- **Through a dip in the road**: the road pushes up:\n  $$F_c = F_R - F_g$$\n")
+    assert mathcheck.sign_problems(bullets) == []
 
 
 def test_a_wrong_simplification_is_found():
