@@ -432,6 +432,9 @@ def test_citations_wrapped_in_round_brackets_are_unwrapped():
     ("starts at $10.0$, or let us examine a flywheel spinning backwards. To keep it straightforward and distinct from "
      "prior lessons, consider $\\omega_i = -40.0$.", True),
     ("Let us examine a flywheel spinning backwards.", False),
+    ("rearranging to $F_R = F_c + F_g$ if we consider forces, or more accurately, $F_R + F_g = F_c$.", True),
+    ("If the radius is not given directly but we solve via energy, use $\\omega = 12.1$.", True),
+    ("The radius is given in centimetres, so convert it to metres first.", False),
 ])
 def test_second_thoughts_left_in_the_text_are_flagged(text, flagged):
     assert bool(draft_text_issues(text)) is flagged

@@ -115,7 +115,10 @@ _DRAFT_TEXT = re.compile(r"(?i)\bwait,? (?:let(?:'|’)?s|let us|let me|that(?:'
     r"\b(?:let(?:'|’)?s|let us) also examine the general\b|\b(?:using|with) (?:the )?standard exam values\b|\bthough both (?:roots|solutions|values) are valid\b|"
     # Round 20's day 4 mechanics changed its flywheel twice in one problem: "..., or let us examine a flywheel spinning
     # backwards ... To keep it straightforward and distinct from prior lessons, consider ...".
-    r"\bor (?:let(?:'|’)?s|let us) (?:examine|consider|look at)\b|\bdistinct from (?:the )?(?:prior|previous|earlier) (?:lessons?|examples?)\b")
+    r"\bor (?:let(?:'|’)?s|let us) (?:examine|consider|look at)\b|\bdistinct from (?:the )?(?:prior|previous|earlier) (?:lessons?|examples?)\b|"
+    # Its next draft: "rearranging to $F_R = F_c + F_g$ if we consider forces, or more accurately, ..." and "If the radius
+    # is not given directly but we solve via energy ... (e.g., $\omega = 12.1$)".
+    r"\bor,? more (?:accurately|precisely|correctly)\b|\bnot given directly,? but\b")
 
 
 _GRADE = r"(?:Not Achieved|Achieved|Merit|Excellence)"
