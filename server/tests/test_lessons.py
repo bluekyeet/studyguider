@@ -169,7 +169,12 @@ def setup(reply, sources=None, next_sources=None, exam_examples=None):
 def test_course_lessons_teach_the_material_in_order():
     calls = []
 
+    plans = []
+
     def reply(model, messages, task="general"):
+        if messages[0]["content"].startswith("You plan a tutor's next lesson"):
+            plans.append(json.loads(messages[1]["content"]))
+            return json.dumps({"skills": ["Period from frequency"]})
         calls.append(messages)
         return SYNTHETIC_LESSON if model == "education" else json.dumps({"pass": True, "issues": []})
 
@@ -217,6 +222,9 @@ def test_course_lessons_teach_the_material_in_order():
     db.rows[-1] = db.rows[-1][:3] + (SYNTHETIC_LESSON.replace("## Worked example", "### Worked Example 1: Frequency from a count"),) + db.rows[-1][4:]
     client.post("/topics/1/lessons/automatic")
     assert "Earlier lessons already worked these: Frequency from a count." in calls[0][0]["content"]
+    # The next skills are chosen first, so the lesson has something new to teach.
+    assert plans[-1]["already_worked"] == ["Frequency from a count"]
+    assert "teaches these next skills, each with its own worked example and Your Turn: Period from frequency." in calls[0][0]["content"]
 
 
 def test_a_later_lesson_moves_on_from_what_the_learner_was_taught(monkeypatch):
