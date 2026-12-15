@@ -453,3 +453,12 @@ def test_progress_stream_with_a_key_replays_the_saved_lesson_without_generating_
     assert len(calls) == used and len(db.rows) == 1
     bad = _events(client.post("/topics/1/lessons/stream", json={"query": "x"}, headers={"Idempotency-Key": "short"}))
     assert bad[-1]["status"] == 422
+
+
+def test_a_standards_own_document_is_not_taught_page_by_page():
+    from app import is_standard_document
+    assert is_standard_document("Number AS91028 Version 3 Page 1 of 5 Achievement Standard Subject Reference Mathematics "
+                                "and Statistics 1.3 Title Investigate relationships Level 1 Credits 4 Assessment External")
+    assert not is_standard_document("# Graphs ## 1. Introduction (Achieved) To meet the criteria for Achieved under "
+                                    "AS91028, you must make links between tables, equations and graphs. Credits 4.")
+    assert not is_standard_document(None)

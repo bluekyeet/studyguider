@@ -1069,6 +1069,13 @@ def _natural_key(text):
     return [(0, int(part), "") if part.isdigit() else (1, 0, part) for part in re.split(r"(\d+)", text.casefold())]
 
 
+def is_standard_document(first_page):
+    """True for the text that opens an NCEA standard itself ("Number AS91028 Version 3 ... Achievement Standard ...
+    Credits 4"), as opposed to notes about it."""
+    return bool(re.search(r"\bNumber\s+(?:AS|US)?\s*\d{4,6}\b", first_page or "")
+                and re.search(r"\b(?:Achievement|Unit) Standard\b", first_page) and re.search(r"\bCredits\b", first_page))
+
+
 def next_teaching_sources(topic_id: int, limit: int = 5):
     """The next passages of a topic's teaching material (not exam papers or marking schedules), in the order the
     learner would read them: files by name, then page, then position on the page. Carries on after the furthest
@@ -1084,6 +1091,11 @@ def next_teaching_sources(topic_id: int, limit: int = 5):
         material = material or db.execute("""SELECT c.id, r.id, r.filename, c.page, c.ordinal
             FROM resource_chunks c JOIN resources r ON r.id = c.resource_id
             WHERE c.topic_id = %s AND r.status = 'extracted' AND r.category = 'exam_answers'""", (topic_id,)).fetchall()
+        # A standard's own document says what is assessed, not how to do it: round 20's graphs course spent two days on
+        # AS91028's criteria and its te reo Māori pages before reaching the study notes. Kept only when nothing else is.
+        standards = {row[0] for row in db.execute("""SELECT DISTINCT ON (resource_id) resource_id, content FROM resource_chunks
+            WHERE topic_id = %s ORDER BY resource_id, page, ordinal""", (topic_id,)).fetchall() if is_standard_document(row[1])}
+        material = [row for row in material if row[1] not in standards] or material
         # Lessons written before in-order teaching carry no ordinal, so they do not move the starting point.
         taught = {(row[0], row[1], row[2]) for row in db.execute("""SELECT s->>'resource_id', (s->>'page')::int, (s->>'ordinal')::int
             FROM lessons l CROSS JOIN LATERAL jsonb_array_elements(l.sources) s
