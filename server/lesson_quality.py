@@ -95,7 +95,11 @@ _DRAFT_TEXT = re.compile(r"(?i)\bwait,? (?:let(?:'|’)?s|let us|let me|that(?:'
                          # Round 20's graphs worked examples found a negative time, then "Let us re-examine ... Corrected Step 3";
                          # another's table was not quadratic: "Let us re-verify ... Let us rewrite this worked example cleanly".
                          r"\b(?:let(?:'|’)?s|let us|let me) re-?(?:examine|do|check|verify|write|calculate|consider)\b|"
-                         r"\bcorrected step\b")
+                         r"\bcorrected step\b|"
+                         # Another got a quadratic that would not factorise and swapped equations three times mid-solution:
+                         # "(Note: Let us instead use values that factorise cleanly ...)", "(Let us use y = 2x - 2 and ...)".
+                         r"\b(?:let(?:'|’)?s|let us|let me) instead (?:use|try|choose|pick)\b|\bvalues that (?:factori[sz]e|work) (?:more )?cleanly\b|"
+                         r"\*\((?:note:\s*)?(?:let(?:'|’)?s|let us) use\b")
 
 
 _GRADE = r"(?:Not Achieved|Achieved|Merit|Excellence)"
@@ -105,6 +109,11 @@ _GRADE_TAG = re.compile(r"[ \t]*[(\[]" + _GRADE + r"(?:\s*(?:/|-|–|to|and|or|,
 def strip_grade_tags(text):
     """Drop '(Achieved)' or '[Merit/Excellence]' tags after questions: round 7 tagged its practice with them despite the prompt."""
     return _GRADE_TAG.sub("", text)
+
+
+def strip_heading_numbers(text):
+    """Drop the prompt's '1) ' from '## 1) Learning goal': lessons in every round copied the prompt's numbering into headings."""
+    return re.sub(r"(?m)^(#{1,6}[ \t]+)\d{1,2}\)[ \t]+", r"\1", text)
 
 
 def grade_label_issues(text):
@@ -459,7 +468,7 @@ def formula_issues(text):
 def review_and_revise(lesson, evidence, model_reply, progress=None, earlier=()):
     from reviews import _clean_json
     last_review = None
-    lesson = strip_grade_tags(collapse_citations(strip_contamination(lesson)))
+    lesson = strip_heading_numbers(strip_grade_tags(collapse_citations(strip_contamination(lesson))))
     # Round 19's reviser swapped one repeated quadratic for another earlier lessons had also used.
     used = sorted(set().union(*(lesson_problems(text) for text in earlier))) if earlier else []
     for attempt in range(3):
@@ -532,7 +541,7 @@ def review_and_revise(lesson, evidence, model_reply, progress=None, earlier=()):
             ], task="lesson-revise")
             if not isinstance(revised, str) or not revised.strip() or len(revised) > 100000:
                 raise ValueError("Invalid revision")
-            lesson = strip_grade_tags(collapse_citations(strip_contamination(revised)))
+            lesson = strip_heading_numbers(strip_grade_tags(collapse_citations(strip_contamination(revised))))
         except Exception:
             # Preserve generated work on provider failure; never promote it to ready.
             return lesson, last_review, "unavailable"

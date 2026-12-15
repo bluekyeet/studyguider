@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from lesson_quality import review_and_revise, repeat_issues, collapse_citations, contamination_issues, practice_issues, draft_text_issues, formula_issues, grade_label_issues, strip_grade_tags, strip_contamination, teaching_depth_issues, teaching_structure_issues
+from lesson_quality import review_and_revise, repeat_issues, collapse_citations, contamination_issues, practice_issues, draft_text_issues, formula_issues, grade_label_issues, strip_grade_tags, strip_contamination, strip_heading_numbers, teaching_depth_issues, teaching_structure_issues
 
 
 def practice_sections(count=3):
@@ -339,10 +339,17 @@ def test_citations_wrapped_in_round_brackets_are_unwrapped():
     ("Check by substituting back in: let's check x = 3.", False),
     ("Wait, let us recheck the step carefully.", True),
     ("Let us rewrite this worked example cleanly with $0, 6, 8, 6, 0$.", True),
+    ("*(Note: Let us instead use values that factorise cleanly for practice.)*", True),
+    ("*(Let us use $y = 2x - 2$ and $y = x^2 - 4x + 4$.)*", True),
+    ("Let us use the formula $x = -\\frac{b}{2a}$ to find the line of symmetry.", False),
 ])
 def test_second_thoughts_left_in_the_text_are_flagged(text, flagged):
     assert bool(draft_text_issues(text)) is flagged
 
+
+
+def test_the_prompts_numbering_is_removed_from_headings():
+    assert strip_heading_numbers("## 1) Learning goal\nStep 1) add 3.\n### 12) Summary") == "## Learning goal\nStep 1) add 3.\n### Summary"
 
 
 def test_depth_is_asked_for_once_and_never_flags_a_short_lesson():
