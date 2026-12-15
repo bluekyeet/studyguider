@@ -9,6 +9,10 @@ def practice_sections(count=3):
     return "\n".join(f"### Your Turn {i}\nExplain what frequency measures." for i in range(1, count + 1))
 
 
+# A programming Your Turn that gives code to trace.
+TRACE = "Trace this program:\n```c\nint z = 1;\n```"
+
+
 def synthetic_lesson(explanation="Frequency is the number of cycles per second."):
     return "# Learning goal\nExplain frequency.\n## Explanation\n" + explanation + "\n## Worked example\nEight cycles in twenty seconds means 0.4 cycles per second.\n" + practice_sections()
 
@@ -100,7 +104,8 @@ def test_thin_or_example_free_teaching_is_asked_to_expand():
     output_only = (HEI_MAHI + "## Explanation\nCall `assert(x > 0)`.\n### Worked Example 1\n```text\nrun 6 times\n```\n"
                    "### Worked Example 2\n```text\nrun 5 times\n```\n" + "word " * 1000 + "\n" + practice_sections())
     assert any("fenced block" in issue for issue in teaching_depth_issues(output_only))
-    assert not teaching_depth_issues(output_only.replace("```text", "```c\nint main(void) { assert(x > 0); }\n```\n```text"))
+    assert not teaching_depth_issues(output_only.replace("```text", "```c\nint main(void) { assert(x > 0); }\n```\n```text")
+                                     .replace("Explain what frequency measures.", TRACE))
     full = (HEI_MAHI + "## Explanation\n" + "word " * 1000 + "\n### Worked Example 1: Solving\n$2x = 6$ so $x = 3$.\n"
             "### Worked Example 2: Negatives\n$-2x = 6$ so $x = -3$.\n" + practice_sections())
     assert not teaching_depth_issues(full)
@@ -138,7 +143,7 @@ def test_each_your_turn_has_a_worked_twin():
 
 def test_an_assert_is_shown_in_a_program_that_runs():
     full = (HEI_MAHI + "## Explanation\n" + "word " * 1000 + "\n### Worked Example 1\n```c\nassert(x > 0);\n```\n"
-            "### Worked Example 2\n```c\nint y = 4;\n```\n" + practice_sections())
+            "### Worked Example 2\n```c\nint y = 4;\n```\n" + practice_sections().replace("Explain what frequency measures.", TRACE))
     assert any("complete program" in issue for issue in teaching_depth_issues(full))
     runnable = full.replace("assert(x > 0);", "#include <assert.h>\nint main(void) { int x = 0; assert(x > 0); }")
     assert not teaching_depth_issues(runnable)
@@ -149,11 +154,28 @@ def test_programming_examples_show_code_and_lessons_skip_marking_vocabulary():
     full = (HEI_MAHI + "## Explanation\n" + "word " * 1000 + "\n### Worked Example 1\n```python\nprint(1)\n```\n"
             "### Worked Example 2\nThe loop stops one short.\n" + practice_sections(3))
     assert any("'Worked Example 2'" in issue for issue in teaching_depth_issues(full))
-    assert not teaching_depth_issues(full.replace("stops one short.", "stops one short.\n```python\nfor i in range(3):\n    print(i)\n```"))
+    fixed = full.replace("stops one short.", "stops one short.\n```python\nfor i in range(3):\n    print(i)\n```")
+    assert any("trace, fix or extend" in issue for issue in teaching_depth_issues(fixed))
+    assert not teaching_depth_issues(fixed.replace("Explain what frequency measures.", "Trace:\n```python\nprint(2)\n```"))
     meta = full.replace("### Worked Example 2", "## Relational Thinking\nLink ideas.\n### Worked Example 2")
     assert any("'Relational Thinking'" in issue for issue in teaching_depth_issues(meta))
     depth = full.replace("### Your Turn 1\n", "### Your Turn 1\nExplain at an intermediate depth.\n")
     assert any("'intermediate depth'" in issue for issue in teaching_depth_issues(depth))
+
+
+def test_outputs_match_code_and_your_turns_do_not_copy_examples():
+    full = (HEI_MAHI + "## Explanation\n" + "word " * 1000 + "\n### Worked Example 1\nSolve $2x^2 - 7x + 3 = 0$ using $v = u + at$.\n"
+            "### Worked Example 2\nSolve $x + 4 = 9$.\n" + practice_sections(3))
+    assert not teaching_depth_issues(full)
+    assert not teaching_depth_issues(full.replace("Explain what frequency", "Use $v = u + at$ to explain what frequency"))
+    copied = full.replace("### Your Turn 2\n", "### Your Turn 2\nSolve $2x^2 - 7x + 3 = 0$.\n")
+    assert any("$2x^2 - 7x + 3 = 0$" in issue for issue in teaching_depth_issues(copied))
+    assumed = full.replace("## Explanation\n", "## Explanation\nThis lesson assumes you already know loops.\n")
+    assert any("builds on" in issue for issue in teaching_depth_issues(assumed))
+    silent = full.replace("Solve $x + 4 = 9$.", "```cpp\nfor (int i = 0; i < 3; i++) {\n    // runs\n}\n```\nOutput:\n```text\nrun 1\n```")
+    assert any("exactly what the code" in issue for issue in teaching_depth_issues(silent))
+    printed = silent.replace("// runs", 'std::cout << "run " << i;')
+    assert not any("exactly what the code" in issue for issue in teaching_depth_issues(printed))
 
 
 def test_grade_labels_are_stripped_or_flagged_after_the_learning_goal():
@@ -252,6 +274,7 @@ def test_coding_boilerplate_cannot_pass_even_if_reviewer_approves():
     r"$$\ce{H2 + O2 -> H2O}$$ and $x_{1}^{2}$.",
     r"Escaped braces $\{x\}$; escaped dollar $\text{\$5}$.",
     "Ordinary science prose, no formulas.",
+    'Code prints money: `cout << "$"` and\n```cpp\ncout << "$" << amount;\n```',
 ])
 def test_valid_formula_structure(text):
     assert not formula_issues(text)

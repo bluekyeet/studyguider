@@ -203,6 +203,31 @@ def teaching_depth_issues(text):
     if meta:
         issues.append(f"Teach the subject, not the assessment: remove '{meta.group()}' and any section built on marking "
                       "vocabulary.")
+    # Round 12's raters read "This lesson assumes you already know..." as a beginner being shut out.
+    if re.search(r"(?i)\bassumes? (?:that )?you (?:already )?know\b|\byou should already know\b", teaching):
+        issues.append("Do not tell the learner what they are assumed to know: say what the lesson builds on ('This lesson "
+                      "builds on ..., recapped below') and recap each of those skills with a short example.")
+    # Round 12's worked example showed six printed lines from a loop whose body was only a comment.
+    for code, output in re.findall(r"(?ims)^\s*```\s*(?!text|output|console|plain)[a-z+#]+\s*$(.*?)^\s*```\s*$\s*"
+                                   r"(?:[^\n`]*\n){0,2}\s*```\s*(?:text|output|console|plain)?\s*$(.*?)^\s*```", teaching):
+        if output.strip() and not re.search(r"(?i)print|cout|cerr|puts|System\.(?:out|err)|console\.log|echo|assert|@Test", code):
+            issues.append("Each output block must be exactly what the code above it prints; a program with no print statement "
+                          "prints nothing, so add the print line or remove the output.")
+            break
+    yours = re.findall(r"(?ims)^#{1,3} your\s+turn[^\n]*$(.*?)(?=^#{1,3} |\Z)", text)[:-1]
+    # Round 12's Your Turn 4 was Worked Example 7's equation, so learners copied instead of practising.
+    examples_text = " ".join(re.findall(r"(?ims)^#{2,4} +worked example[^\n]*$(.*?)(?=^#{1,4} |\Z)", teaching))
+    # Only equations with numbers in them: a general formula such as $v = u + at$ is meant to be reused.
+    shown = {re.sub(r"\s+", "", f) for f in re.findall(r"\$([^$]{6,})\$", examples_text)
+             if "=" in f and len(re.findall(r"(?<![_^\d.])\d+", f)) >= 2}
+    copied = next((f for body in yours for f in re.findall(r"\$([^$]{6,})\$", body) if re.sub(r"\s+", "", f) in shown), None)
+    if copied:
+        issues.append(f"A Your Turn repeats a worked example's ${copied}$; practise the same method on different values.")
+    # Round 12's programming Your Turns only asked for explanations, so nobody traced or fixed any code.
+    if re.search(r"(?im)^\s*```\s*(?:c|c\+\+|cpp|java|python|javascript|js|csharp)\s*$", teaching) and yours \
+            and sum("```" in body for body in yours) * 2 < len(yours):
+        issues.append("Give at least half the Your Turns (before the free-recall one) a short program in a fenced block to "
+                      "trace, fix or extend, saying what output a correct answer gives, instead of only asking for an explanation.")
     return issues
 
 
@@ -212,6 +237,8 @@ def formula_issues(text):
     KaTeX checks renderability; independent review still checks meaning and units.
     """
     issues = []
+    # Round 12's C++ printed "$" inside a code block, which the app shows as code, not maths.
+    text = re.sub(r"`[^`\n]*`", "", re.sub(r"(?ms)^\s*```.*?^\s*```", "", text))
     delimiter = None
     braces = 0
     start = 0
