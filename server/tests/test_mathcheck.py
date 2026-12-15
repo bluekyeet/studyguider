@@ -117,6 +117,17 @@ def test_right_factorisations_pass(text):
     assert mathcheck.factor_problems(text) == []
 
 
+def test_a_quantity_given_with_both_signs_is_found():
+    # Round 20's mechanics lesson wrote the loop-top reaction force and then the crest form two lines later.
+    text = ("### Top of a loop\n$$F_c = F_R + F_g$$\nRearranging gives:\n$$F_R = F_c - F_g$$\n"
+            "At the top the reaction force is reduced ($F_R = F_g - F_c$). A track can only push and not pull.\n")
+    assert [p["claim"] for p in arithmetic_problems(text)] == ["F_R = F_g - F_c"]
+    compared = ("### Summary\nAt the top of a loop $F_R = F_c - F_g$.\nOver a crest, $F_R = F_g - F_c$.\n"
+                "### Common mistakes\n$v = u - a$\nWrong: $v = a - u$.\n"
+                "### Bottom\n$F_R = F_c - F_g$\n### Crest\n$F_R = F_g - F_c$\n")
+    assert mathcheck.sign_problems(compared) == []
+
+
 def test_a_wrong_simplification_is_found():
     # Round 20's l2algebra lesson cancelled (3x + 5) from a fraction that had no such factor.
     text = ("### Worked Example 1\nSimplify the expression $\\frac{3x^2 - 14x - 5}{x(5 + 3x)}$.\n"

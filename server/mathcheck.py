@@ -179,7 +179,7 @@ def arithmetic_problems(text):
                 continue
             if not _close(computed, other, sign == "≈"):
                 problems.append({"claim": f"{expression} {sign} {result}", "computed": round(computed, 6), "stated": evaluate(other)})
-    return problems + carried_problems(text) + derivative_problems(text) + factor_problems(text) + simplify_problems(text) + unit_problems(text)
+    return problems + carried_problems(text) + derivative_problems(text) + factor_problems(text) + simplify_problems(text) + unit_problems(text) + sign_problems(text)
 
 
 def carried_problems(text):
@@ -435,6 +435,29 @@ def unit_problems(text):
         expected = a * PREFIX[left.group(2) or ""] / PREFIX[right.group(2) or ""]
         if not _close(expected, right.group(1).replace(" ", ""), False) and abs(expected - b) > abs(expected) * 0.005:
             problems.append({"claim": match.group(0).strip(), "computed": expected, "stated": b})
+    return problems
+
+
+_TERM = r"[A-Za-z](?:_\{?[^{}$=\-+\s]+\}?)?"
+
+
+def sign_problems(text):
+    """One quantity given as A - B and, a few lines later, as B - A: round 20's top-of-loop section said
+    "$F_R = F_c - F_g$" and then "the normal reaction force is reduced ($F_R = F_g - F_c$)", the crest form."""
+    problems, seen = [], {}
+    for number, line in enumerate((text or "").splitlines()):
+        if re.match(r"\s*#{1,6}\s", line):
+            seen = {}
+        # A line that sets a form against another case or a mistake is comparing them, not contradicting itself.
+        contrast = re.search(r"(?i)crest|whereas|compared|instead|wrong|mistake|incorrect", line)
+        for left, a, b in re.findall(rf"\$\$?\s*({_TERM})\s*=\s*({_TERM})\s*-\s*({_TERM})\s*\$", line):
+            key = (left.replace("{", "").replace("}", ""), a.replace("{", "").replace("}", ""), b.replace("{", "").replace("}", ""))
+            earlier = seen.get((key[0], key[2], key[1]))
+            if earlier is not None and number - earlier <= 6 and not contrast:
+                problems.append({"claim": f"{left} = {a} - {b}", "computed": None, "stated": None,
+                                 "message": f"The section gives ${left} = {b} - {a}$ and then ${left} = {a} - {b}$; "
+                                            f"only one can be right for the same situation."})
+            seen[key] = number
     return problems
 
 
