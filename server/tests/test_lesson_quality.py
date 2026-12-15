@@ -203,6 +203,23 @@ def test_your_turn_without_a_worked_example_is_sent_back():
     assert status == "passed" and calls == ["lesson-review", "lesson-revise", "lesson-review"]
 
 
+def test_a_rewrite_that_cuts_the_teaching_is_sent_back_once():
+    calls = []
+    full = (HEI_MAHI + "## Explanation\n" + "word " * 1000 + "\n### Worked Example 1\nx is 3.\n### Worked Example 2\nx is 4.\n"
+            + practice_sections(3))
+
+    def reply(model, messages, task):
+        calls.append(task)
+        if task == "lesson-review":
+            return '{"pass":true,"issues":[]}' if len(calls) > 1 else '{"pass":false,"issues":["Fix a fact."]}'
+        if len(calls) == 4:
+            assert any("2 worked examples" in issue for issue in json.loads(messages[-1]["content"])["issues"])
+        return full.replace("### Worked Example 2", "Also,")
+
+    lesson, review, status = review_and_revise(full, {}, reply)
+    assert calls == ["lesson-review", "lesson-revise"] * 2 + ["lesson-review"] and status == "passed"
+
+
 def test_beginner_blockers_are_sent_back_on_the_first_two_reviews_only():
     calls = []
 

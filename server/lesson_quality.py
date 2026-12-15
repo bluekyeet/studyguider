@@ -151,6 +151,12 @@ def teaching_structure_issues(text):
 MIN_TEACHING_WORDS = 900
 
 
+def teaching_size(text):
+    """Worked examples and words before the first Your Turn."""
+    teaching = re.split(r"(?im)^#{1,3} your\s+turn\b", text, maxsplit=1)[0]
+    return len(re.findall(r"(?im)^#{2,4} .*worked example", teaching)), len(teaching.split())
+
+
 def teaching_depth_issues(text):
     """Ask a thin draft for more teaching: beginners rated short, example-free lessons hard to learn from."""
     teaching = re.split(r"(?im)^#{1,3} your\s+turn\b", text, maxsplit=1)[0]
@@ -321,6 +327,12 @@ def review_and_revise(lesson, evidence, model_reply, progress=None):
             # Depth is asked for once, so a short but sound lesson is never flagged for its length.
             if attempt == 0:
                 issues += teaching_depth_issues(lesson)
+                draft_size = teaching_size(lesson)
+            # Round 13's reviser cut graphs-course from several worked examples to one, and nothing asked again.
+            elif attempt == 1 and (teaching_size(lesson)[0] < draft_size[0] or teaching_size(lesson)[1] < 0.8 * draft_size[1]):
+                examples, words = teaching_size(lesson)
+                issues.append(f"The rewrite cut the teaching ({draft_size[0]} worked examples and {draft_size[1]} words before, "
+                              f"{examples} and {words} now); restore every explanation and worked example while fixing the issues.")
             if issues:
                 verdict["pass"] = False
                 verdict["issues"] = list(dict.fromkeys(verdict["issues"] + issues))
