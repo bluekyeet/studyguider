@@ -483,6 +483,8 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
             shown = db.execute("""SELECT lesson FROM lessons WHERE topic_id = %s AND review_status IN ('passed', 'completed')
                 ORDER BY created_at DESC, id DESC LIMIT 5""", (topic_id,)).fetchall()
             previous = shown[0] if shown else None
+            # The first of the material is not the first lesson when earlier lessons taught the learner from other passages.
+            from_beginning = from_beginning and not shown
             brief = lesson_brief(db, topic_id, body._phase)
             answers = db.execute("""SELECT a.question, a.answer, a.feedback FROM lesson_answers a
                 JOIN lessons l ON l.id = a.lesson_id WHERE l.topic_id = %s

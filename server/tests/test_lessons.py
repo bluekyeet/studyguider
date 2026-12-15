@@ -178,6 +178,10 @@ def test_course_lessons_teach_the_material_in_order():
     assert [(s["page"], s["ordinal"]) for s in item["sources"]] == [(1, 1), (1, 2)]
     assert "consecutive passages" in calls[0][0]["content"] and "very start of the material" in calls[0][0]["content"]
     assert "exam_questions" not in calls[0][0]["content"]
+    # The material's start after lessons from other passages (a standard's pages, left out since) is not the first lesson.
+    calls.clear()
+    client.post("/topics/1/lessons/automatic")
+    assert "very start of the material" not in calls[0][0]["content"] and "do not teach their ideas again" in calls[0][0]["content"]
 
     # Exam questions on those passages come along to show what the assessment wants, kept apart from the material.
     calls.clear()
