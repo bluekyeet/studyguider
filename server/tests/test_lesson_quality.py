@@ -283,6 +283,11 @@ def test_outputs_match_code_and_your_turns_do_not_copy_examples():
     day2 = "### Worked Example 1\nSolve $x^2 + 9x + 20 = 0$.\n### Your Turn 1\nSolve $5x + 7 = 22$.\n"
     assert any("Worked Example 1 ($x^2+9x+20=0$, like $x^2+7x+10=0$)" in i for i in repeat_issues(day2, [day1]))
     assert not repeat_issues(day2.replace("5x + 7", "5x - 7"), [day1])
+    # A step of the working is not a problem.
+    step = "### Worked Example 1\nSo $x - 3 = 0 \\implies x = 3$.\n"
+    assert not repeat_issues(step, [step])
+    sum_ = step.replace("x - 3 = 0 \\implies x = 3", "4x - 3 = 0 \\implies x = 3")
+    assert repeat_issues(sum_, [sum_])
     # An ask about the newest lesson's Your Turn may bring its case back, one case for each ask.
     day3 = "### Your Turn 1\nSolve $x^2 + 7x + 10 = 0$.\n### Your Turn 2\nSolve $3x + 4 = 19$.\n"
     assert repeat_issues(day2, [day3, day1])

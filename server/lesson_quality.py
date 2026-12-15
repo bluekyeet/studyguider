@@ -492,8 +492,10 @@ def lesson_problems(text):
     # values such as $t = 0, 1, 2, 3$, so only maths with a variable, some length and a number above 2 counts.
     maths = (re.sub(r"\s+", "", f) for line in "\n".join(parts).splitlines() for f in re.findall(r"\$([^$]+)\$", line))
     numbers = lambda f: [int(n) for n in re.findall(r"(?<![_^\d.])\d+", f)]
+    # Round 20's day 4 algebra was sent back for "$x - 3 = 0 \implies x = 3$", a step any factorising lesson takes.
+    step = lambda f: re.fullmatch(r"[a-z][+-]\d+=0(?:\\implies|\\Rightarrow|\\therefore)[a-z]=-?\d+", f)
     return {f for f in maths if len(f) >= 8 and "," not in f and re.search(r"[a-z]", re.sub(r"\\[a-z]+", "", f), re.I)
-            and len(numbers(f)) >= 2 and max(numbers(f)) > 2 and not _general_formula(f)}
+            and len(numbers(f)) >= 2 and max(numbers(f)) > 2 and not _general_formula(f) and not step(f)}
 
 
 def repeat_issues(text, earlier=(), questions=()):
