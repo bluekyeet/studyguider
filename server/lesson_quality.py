@@ -275,8 +275,13 @@ def practice_issues(text):
     copied = next(((n, f) for n, body in enumerate(yours, 1) for f in re.findall(r"\$([^$]{6,})\$", body)
                    if re.sub(r"\s+", "", f) in shown), None)
     # Round 19's reviser left a copy in place through three attempts when the issue did not say which Your Turn it was.
-    return [f"Your Turn {copied[0]} repeats a worked example's ${copied[1]}$; practise the same method on a different "
-            f"problem with different values."] if copied else []
+    issues = [f"Your Turn {copied[0]} repeats a worked example's ${copied[1]}$; practise the same method on a different "
+              f"problem with different values."] if copied else []
+    # Round 19's reviser, asked for a worked example before a Your Turn, put "**Worked Example for Your Turn 2:**" inside it.
+    inside = [n for n, body in enumerate(re.findall(r"(?ims)^#{1,3} your\s+turn[^\n]*$(.*?)(?=^#{1,3} |\Z)", text), 1)
+              if re.search(r"(?im)^\W*worked example", body)]
+    return issues + [f"Your Turn {n} contains a worked example; move it into the teaching under its own '### Worked Example' "
+                     f"heading before Your Turn 1, and leave the Your Turn as the question alone." for n in inside[:2]]
 
 
 def lesson_problems(text):
@@ -385,7 +390,7 @@ def review_and_revise(lesson, evidence, model_reply, progress=None, earlier=()):
                     verdict["pass"] = False
                     verdict["issues"].append(f"Your Turn {entry.get('your_turn')} needs steps no worked example shows"
                                              + (f" ({'; '.join(missing)[:300]})" if missing else "")
-                                             + "; add a worked example of the same kind before the practice or change the question.")
+                                             + "; add a worked example of the same kind to the teaching, under its own heading before Your Turn 1, or change the question.")
                     last_review = json.dumps(verdict)
             # Haiku raters kept naming beginner blockers the reviewer passed; reading as a beginner sends them back too.
             # They are asked for on the first two reviews only, so a reviewer's taste never flags a lesson by itself.

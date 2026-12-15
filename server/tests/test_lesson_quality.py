@@ -181,6 +181,8 @@ def test_outputs_match_code_and_your_turns_do_not_copy_examples():
     energy = full.replace("Solve $x + 4 = 9$.", "Make $v$ the subject of $E = \\frac{1}{2}mv^2$.").replace(
         "### Your Turn 2\n", "### Your Turn 2\nMake $m$ the subject of $E = \\frac{1}{2}mv^2$.\n")
     assert not practice_issues(energy)
+    inside = full.replace("### Your Turn 2\n", "### Your Turn 2\n**Worked Example for Your Turn 2:**\nSolve $x + 1 = 2$.\n")
+    assert any("Your Turn 2 contains a worked example" in issue for issue in practice_issues(inside))
     # A problem an earlier lesson worked or set is sent back; a general formula is meant to be reused.
     yesterday = "### Your Turn 3\nSolve $2x^2 - 7x + 3 = 0$ and use $v = u + at$.\n"
     assert any("$2x^2-7x+3=0$ in Worked Example 1 was" in issue for issue in repeat_issues(full, [yesterday]))
