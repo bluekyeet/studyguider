@@ -555,6 +555,13 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
                        "are ones the learner has met before. Do not work their examples again: teach the next skills the "
                        "learning_topic needs that no earlier lesson reached, building on the sources and labelled as general "
                        "knowledge where they go beyond them, with programs and problems no earlier lesson used.")
+            # Told only that, round 20's day 4 programming taught asserts and off-by-one loops for the fourth time.
+            worked = list(dict.fromkeys(re.sub(r"(?i)^worked example \d+:?\s*", "", h).strip() for r in shown
+                                        for h in re.findall(r"(?im)^#{2,4} +(worked example[^\n]*)$", r[0])))
+            if worked:
+                system += (" Earlier lessons already worked these: " + "; ".join(worked[:30]) + ". Every worked example "
+                           "and Your Turn here practises a skill, feature or tool of the learning_topic that is not in that "
+                           "list, except where it answers one of learner_questions.")
         if previous and not from_beginning:
             system += (" The learner has already been taught previous_lesson, earlier_lessons and completed_lessons: do not teach their ideas "
                        "again from the start. Recap them in at most three short bullet points, with no worked example or Your Turn "

@@ -211,6 +211,12 @@ def test_course_lessons_teach_the_material_in_order():
     assert "consecutive passages" not in calls[0][0]["content"]
     # ...and say so, so the lesson consolidates and extends the material rather than teaching it from the start again.
     assert "already been taught in earlier lessons" in calls[0][0]["content"]
+    assert "Earlier lessons already worked" not in calls[0][0]["content"]
+    # The next one is told which skills the earlier lessons worked, so it teaches others.
+    calls.clear()
+    db.rows[-1] = db.rows[-1][:3] + (SYNTHETIC_LESSON.replace("## Worked example", "### Worked Example 1: Frequency from a count"),) + db.rows[-1][4:]
+    client.post("/topics/1/lessons/automatic")
+    assert "Earlier lessons already worked these: Frequency from a count." in calls[0][0]["content"]
 
 
 def test_a_later_lesson_moves_on_from_what_the_learner_was_taught(monkeypatch):
