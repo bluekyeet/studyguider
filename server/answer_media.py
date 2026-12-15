@@ -154,7 +154,7 @@ def _words(text):
 
 def earlier_turns(lesson, question, saved):
     """The earlier Your Turns a question builds on ("Building on Your Turn 2"), each with the learner's saved answer to it.
-    saved is (question, answer) rows; the saved question is the Your Turn's text, matched to its section in the lesson."""
+    saved is (question, answer, feedback) rows; the saved question is the Your Turn's text, matched to its section in the lesson."""
     current = {int(n) for n in re.findall(r"(?im)^#{1,6}\s*Your Turn\s+(\d+)", question or "")}
     found = []
     for number in sorted({int(n) for n in re.findall(r"(?i)\bYour Turn\s+(\d+)", question or "")} - current):
@@ -162,8 +162,9 @@ def earlier_turns(lesson, question, saved):
         if not section:
             continue
         body = section.group(1).strip()
-        answer = next((a for q, a in saved if _words(q)[:80] and _words(q)[:80] in _words(body)), None)
-        found.append({"your_turn": number, "question": body[:4000], "learner_answer": for_marker(answer)[:6000] if answer else None})
+        answer, feedback = next(((a, f) for q, a, f in saved if _words(q)[:80] and _words(q)[:80] in _words(body)), (None, None))
+        found.append({"your_turn": number, "question": body[:4000], "learner_answer": for_marker(answer)[:6000] if answer else None,
+                      "feedback_given": (feedback or "")[:3000] or None})
     return found
 
 
@@ -192,7 +193,7 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
             # Round 20's "Building on Your Turn 2" answer was marked against a worked example's equation, not the learner's own.
             earlier = []
             if row and re.search(r"(?i)\bYour Turn\s+\d", body.question):
-                saved = db.execute("SELECT question, answer FROM lesson_answers WHERE lesson_id = %s", (lesson_id,)).fetchall()
+                saved = db.execute("SELECT question, answer, feedback FROM lesson_answers WHERE lesson_id = %s", (lesson_id,)).fetchall()
                 earlier = earlier_turns(row[0], body.question, saved or [])
         if not row:
             raise HTTPException(404, "Lesson not found")
@@ -213,8 +214,9 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
                 "it right. errors_found_by_code, when present, lists errors in the learner's working found by checking it in code: "
                 "confirm each against the answer, and an answer with one that holds is not correct; explain it and what it changes "
                 "later in the working. builds_on, when present, gives each earlier Your Turn this question builds on and the "
-                "learner's own answer to it: judge this answer from the learner's earlier result (check that result yourself), never "
-                "from a worked example's numbers, and if the earlier result was wrong, credit correct reasoning that follows from it. "
+                "learner's own answer to it, already marked (feedback_given): mark only the new step this question asks for, taking the "
+                "learner's earlier result as given and never a worked example's numbers instead; do not re-mark the earlier working, "
+                "and credit correct reasoning that follows from an earlier result even when that result was wrong. "
                 "If the learner says they are unsure of or do not understand something, answer that doubt "
                 "directly from the lesson rather than calling the answer complete. Praise only what the answer shows. "
                 "Use $...$ LaTeX for maths. Keep it under 200 words. " + GUIDANCE)},

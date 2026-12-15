@@ -171,7 +171,7 @@ def test_a_your_turn_that_builds_on_another_is_marked_with_the_learners_earlier_
             if "FROM lesson_answers" in sql:
                 assert params == (7,)
                 return Result([("Solve $\frac{x^2 - 3x}{3x - 2} = \frac{k - 1}{k + 1}$ as a quadratic.",
-                                "$(k+1)x^2 - 6kx + (2k-2) = 0$")])
+                                "$(k+1)x^2 - 6kx + (2k-2) = 0$", "Correct.")])
             return super().execute(sql, params)
 
     seen = {}
@@ -180,8 +180,8 @@ def test_a_your_turn_that_builds_on_another_is_marked_with_the_learners_earlier_
                                        "answer": "$-6k = 0$ so $k = 0$"})
     payload = json.loads(seen["messages"][1]["content"])
     assert payload["builds_on"] == [{"your_turn": 2, "question": "Solve $\frac{x^2 - 3x}{3x - 2} = \frac{k - 1}{k + 1}$ as a quadratic.",
-                                     "learner_answer": "$(k+1)x^2 - 6kx + (2k-2) = 0$"}]
-    assert "never from a worked example's numbers" in seen["messages"][0]["content"]
+                                     "learner_answer": "$(k+1)x^2 - 6kx + (2k-2) = 0$", "feedback_given": "Correct."}]
+    assert "never a worked example's numbers" in seen["messages"][0]["content"]
     # A question that names no earlier Your Turn does not look up the saved answers.
     api.post("/lessons/7/check", json={"question": "Solve $x^2 = 4$.", "answer": "x = 2 or -2"})
     assert "builds_on" not in json.loads(seen["messages"][1]["content"])
