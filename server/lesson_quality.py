@@ -427,7 +427,8 @@ def repeat_issues(text, earlier=()):
                       + "; ".join(f"{h} (${p}$, like ${o}$)" for h, p, o in again[:6])
                       + ". Replace them with cases no earlier lesson worked, such as negative numbers, a different sign "
                         "pattern, a coefficient or common factor, another form or a harder step, choosing what the "
-                        "learner's answers show they got wrong.")
+                        "learner's answers show they got wrong, and using only values the quantity can really take "
+                        "(never a negative mass, length, time or period).")
     return issues
 
 

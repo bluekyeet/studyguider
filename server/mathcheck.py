@@ -94,6 +94,9 @@ def _tail(side):
     # "3x + 4 - 4 = 15", "x^2 - 9 = 0": the numbers are joined by an operator to a variable before them, so this is algebra.
     if re.search(r"[A-Za-zα-ω\d)]\s*[+\-*/^]\s*$", side[:match.start()]):
         return ""
+    # "2\pi\sqrt{0.35}": a symbol such as \pi or \alpha just before the numbers multiplies them.
+    if re.search(r"\\[A-Za-z]+\s*$", side[:match.start()]):
+        return ""
     return match.group(1).strip()
 
 
@@ -105,6 +108,9 @@ def _head(side):
     head = match.group(1).strip()
     # "= 3.0 v" is 3.0 times v, not the number 3.0: a single letter that is not a unit symbol makes it algebra.
     if re.match(r"\s*\*?\s*[a-zA-Zα-ω](?![a-zA-Z])", side[match.end():]) and not re.match(r"\s*[msgNJKWVALCTh]\b", side[match.end():]):
+        return ""
+    # "= 0^2 + 2\alpha(45.0)", "= 2\pi\sqrt{...}": a symbol after the numbers multiplies them.
+    if re.match(r"\s*\\[A-Za-z]", side[match.end():]):
         return ""
     # Stop before a sentence's full stop, a trailing operator or a dangling open bracket left by the text that follows.
     head = re.sub(r"[\s+\-*/^(.]+$", "", head)
@@ -129,6 +135,11 @@ def _close(computed, stated_text, approximate):
         digits = (number.group(1).lstrip("0") + (number.group(2) or "")).rstrip("0") if decimals == 0 else (number.group(1).lstrip("0") + number.group(2)).lstrip("0")
         if decimals == 0 and len(digits) <= 3 and abs(stated) >= 100:
             tolerance = max(tolerance, 0.5 * 10 ** (len(number.group(1)) - len(digits)))   # "27100" written to three figures
+    else:
+        # Round 20's "\sqrt{\frac{18.5}{0.350}} = \sqrt{52.857}": a rounded value inside a working step is as precise as its figures.
+        figures = [len((whole.lstrip("0") + part).lstrip("0")) for whole, part in re.findall(r"(\d+)\.(\d+)", stated_text)]
+        if figures:
+            tolerance = max(tolerance, abs(stated) * 0.5 * 10 ** (1 - min(figures)))
     return abs(computed - stated) <= tolerance
 
 

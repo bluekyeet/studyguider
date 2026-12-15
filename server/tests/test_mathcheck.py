@@ -36,6 +36,9 @@ def test_the_wrong_sum_the_lesson_reviewer_let_through_is_caught():
     "$$4 \\times 3x = 12x$$\n$$4 \\times 2 = 8$$",                 # the x ending one line is not a times before the next
     r"$f''(\sqrt{6}) = \frac{2}{(\sqrt{6})^3} - \frac{24}{(\sqrt{6})^5} \approx -0.136$",   # f'' applied to sqrt 6
     "f(2) = 2^2 + 1 = 5",
+    r"$$12.0^2 = 0^2 + 2\alpha(45.0)$$",                            # 2 times alpha, not the number 2
+    r"$$T = 2\pi\sqrt{\frac{0.350}{18.5}} = 2\pi\sqrt{0.018919} = 2\pi(0.13755) = 0.864 \, \text{s}$$",
+    r"$$\omega = \sqrt{\frac{18.5}{0.350}} = \sqrt{52.857} = 7.27 \, \text{rad s}^{-1}$$",   # 52.857 is rounded
 ])
 def test_correct_working_and_things_that_are_not_sums_pass(text):
     assert arithmetic_problems(text) == []
@@ -50,6 +53,7 @@ def test_correct_working_and_things_that_are_not_sums_pass(text):
     ("2.5 km = 250 m", 2500),
     ("v = 3.0 × 4 = 13", 12),
     ("The ratio is 27,086 / 2 = 13,000", 13543),
+    (r"$\sqrt{\frac{18.5}{0.350}} = \sqrt{62.857}$", 7.2703),      # a wrong rounded step is still caught
 ])
 def test_wrong_working_is_found(text, computed):
     found = arithmetic_problems(text)
