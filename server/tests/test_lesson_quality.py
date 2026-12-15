@@ -335,6 +335,8 @@ def test_citations_wrapped_in_round_brackets_are_unwrapped():
     ("Its vertex is at (0,3)—wait, let's be precise: it is (0,0).", True),
     ("x = 4. Actually, that's wrong, x = 5.", True),
     ("Wait for the kettle to boil. Correction: the wrong answer was 3.", False),
+    ("*(Note: A negative time does not make sense here. Let us re-examine the equations.)*\n**Corrected Step 3:**", True),
+    ("Check by substituting back in: let's check x = 3.", False),
 ])
 def test_second_thoughts_left_in_the_text_are_flagged(text, flagged):
     assert bool(draft_text_issues(text)) is flagged

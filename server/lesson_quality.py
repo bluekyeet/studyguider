@@ -88,7 +88,9 @@ def collapse_citations(text):
 
 # Second thoughts left in the text: "vertex at (0,3)—wait, let's be precise: ...".
 _DRAFT_TEXT = re.compile(r"(?i)\bwait,? (?:let(?:'|’)?s|let me|that(?:'|’)?s|no\b|actually)|\blet me (?:re-?check|recalculate|correct)\b|"
-                         r"\bactually,? (?:that(?:'|’)?s|no\b)|\boops\b")
+                         r"\bactually,? (?:that(?:'|’)?s|no\b)|\boops\b|"
+                         # Round 20's graphs worked example found a negative time, then "Let us re-examine ... Corrected Step 3".
+                         r"\b(?:let(?:'|’)?s|let us) re-?(?:examine|do)\b|\bcorrected step\b")
 
 
 _GRADE = r"(?:Not Achieved|Achieved|Merit|Excellence)"
