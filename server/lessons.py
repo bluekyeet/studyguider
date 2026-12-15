@@ -476,7 +476,9 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
                 FROM learning_topics c LEFT JOIN lessons l ON l.learning_topic_id = c.id
                 WHERE c.topic_id = %s AND c.active GROUP BY c.id""", (topic_id,)).fetchone()
             completed = db.execute("SELECT query FROM lessons WHERE topic_id = %s AND completed_at IS NOT NULL ORDER BY completed_at DESC LIMIT 20", (topic_id,)).fetchall()
-            previous = db.execute("SELECT lesson FROM lessons WHERE topic_id = %s ORDER BY created_at DESC, id DESC LIMIT 1", (topic_id,)).fetchone()
+            # The last lesson the learner was shown: a flagged or unfinished draft never reaches them.
+            previous = db.execute("""SELECT lesson FROM lessons WHERE topic_id = %s AND review_status IN ('passed', 'completed')
+                ORDER BY created_at DESC, id DESC LIMIT 1""", (topic_id,)).fetchone()
             brief = lesson_brief(db, topic_id, body._phase)
             answers = db.execute("""SELECT a.question, a.answer, a.feedback FROM lesson_answers a
                 JOIN lessons l ON l.id = a.lesson_id WHERE l.topic_id = %s

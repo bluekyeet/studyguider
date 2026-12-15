@@ -124,7 +124,8 @@ class Database:
         elif "completed_at IS NOT NULL" in sql:
             self.result = []
         elif "SELECT lesson FROM lessons WHERE topic_id" in sql:
-            self.result = next(((r[3],) for r in reversed(self.rows) if r[1] == params[0]), None)
+            self.result = next(((r[3],) for r in reversed(self.rows) if r[1] == params[0]
+                                and ("review_status IN" not in sql or r[5] in ("passed", "completed"))), None)
         elif "FROM lessons WHERE topic_id" in sql:
             self.result = [r for r in reversed(self.rows) if r[1] == params[0]][params[2]:params[2] + params[1]]
         elif "UPDATE lesson_schedule_runs" in sql:
@@ -258,6 +259,27 @@ def test_review_failure_keeps_draft():
     assert item["review"] is None and item["review_status"] == "unavailable"
     assert "not verification" in item["warning"]
     assert client.get("/lessons/1").json() == item
+
+
+def test_the_next_lesson_builds_on_the_last_one_the_learner_was_shown():
+    calls = []
+    review = {"failed": False}
+
+    def reply(model, messages, task="general"):
+        calls.append((model, messages))
+        if model == "education-reviewer" and review["failed"]:
+            raise HTTPException(502, "failed")
+        return SYNTHETIC_LESSON if model == "education" else json.dumps({"pass": True, "issues": []})
+
+    client, db, _ = setup(reply)
+    assert client.post("/topics/1/lessons", json={"query": "first"}).json()["review_status"] == "passed"
+    review["failed"] = True
+    assert client.post("/topics/1/lessons", json={"query": "hidden"}).json()["review_status"] == "unavailable"
+    db.rows[-1] = db.rows[-1][:3] + ("A draft the learner never saw",) + db.rows[-1][4:]
+    review["failed"] = False
+    client.post("/topics/1/lessons", json={"query": "next"})
+    recap = [json.loads(m[1]["content"]) for _, m in calls if '"previous_lesson"' in m[1]["content"]][-1]["previous_lesson"]
+    assert "Learning goal" in recap and "never saw" not in recap
 
 
 def test_generation_cannot_promote_missing_practice_despite_reviewer_approval():
