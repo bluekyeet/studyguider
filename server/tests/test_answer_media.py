@@ -198,13 +198,47 @@ def test_a_correct_verdict_over_a_named_error_is_asked_again():
     assert named_fault("Correct.\n\nWhat is right:\nAll.\n\nWhat is missing or wrong:\nNothing is missing or wrong.\n\nNext step:\nGo on.") == ""
     assert named_fault("Correct. Well done.") == ""
     asks = []
-    replies = iter([first, "**Partly correct.** Step 4 should give $-\frac{1}{6t^4}$."])
+    replies = iter([first, "**Partly correct.** Step 4 should give $-\frac{1}{6t^4}$.", "**Partly correct.** Step 4 gives $t^4$."])
     api = client(Images(), model_reply=lambda model, messages, task: asks.append(messages) or next(replies))
     feedback = api.post("/lessons/1/check", json={"question": "Find $\frac{d^2y}{dx^2}$ for $x = 2t^3$, $y = 3t^2$.",
                                                   "answer": "It is 1/t."}).json()["feedback"]
-    assert len(asks) == 2 and "begins Correct" in asks[1][-1]["content"] and feedback.startswith("**Partly correct.**")
+    assert len(asks) == 3 and "begins Correct" in asks[1][-1]["content"] and feedback.startswith("**Partly correct.**")
     # Feedback that says nothing is wrong is not asked again.
     asks.clear()
     api = client(Images(), model_reply=lambda model, messages, task: asks.append(messages) or "Correct.\n\nWhat is missing or wrong:\nNothing.")
     api.post("/lessons/1/check", json={"question": "Find $\frac{d^2y}{dx^2}$.", "answer": "It is 1/t."})
     assert len(asks) == 1
+
+
+def test_feedback_that_reworks_its_verdict_or_faults_an_answer_unchecked_is_asked_again():
+    # Round 21's marker called a correct 20.8 m Incorrect and then wrote "Wait, let's re-evaluate ... this answer is Correct".
+    from answer_media import draft_feedback, verdict
+    assert verdict("**Incorrect**\n\nThe height is wrong.") == "incorrect"
+    assert verdict("Partially correct. Most steps are right.") == "partly correct"
+    assert verdict("Well done.") == ""
+    assert "re-evaluate" in draft_feedback("**Incorrect.** 24 sin 60 is 20.8. Wait, let's re-evaluate the height.")
+    assert draft_feedback("**Incorrect.** The working is right, so this answer is **Correct**.") == "this answer is **Correct"
+    assert draft_feedback("**Correct.** Every step is right. Nothing is missing or wrong.") == ""
+    assert draft_feedback("**Incorrect.** The answer is incorrect because 6r^2/5 should be 3r^2/5.") == ""
+    asks = []
+    replies = iter(["**Incorrect.** Wait, let's re-evaluate: 20.8 m is right.", "**Correct.** 20.8 m is right."])
+    api = client(Images(), model_reply=lambda model, messages, task: asks.append(messages) or next(replies))
+    feedback = api.post("/lessons/1/check", json={"question": "Find the height.", "answer": "20.8 m"}).json()["feedback"]
+    assert feedback == "**Correct.** 20.8 m is right." and len(asks) == 2
+    assert "re-evaluate" in asks[1][-1]["content"] and "quote the learner's own words" in asks[1][-1]["content"]
+    # An unchecked Incorrect is asked again once; a Correct is not.
+    asks.clear()
+    api = client(Images(), model_reply=lambda model, messages, task: asks.append(messages) or "**Incorrect.** You used L = 2W.")
+    api.post("/lessons/1/check", json={"question": "Find the area.", "answer": "$A = 6r^2/5$"})
+    assert len(asks) == 2 and "Your feedback works" not in asks[1][-1]["content"]
+    asks.clear()
+    api = client(Images(), model_reply=lambda model, messages, task: asks.append(messages) or "**Correct.** Well done.")
+    api.post("/lessons/1/check", json={"question": "Find the area.", "answer": "$A = 6r^2/5$"})
+    assert len(asks) == 1
+    assert "correct ideas from earlier lessons in it are not an error" in asks[0][0]["content"]
+    # A re-ask cannot turn an error code found into a Correct.
+    replies = iter(["**Partly correct.** Wait, let's re-evaluate.", "**Correct.** Well done."])
+    api = client(Images(), model_reply=lambda model, messages, task: next(replies))
+    feedback = api.post("/lessons/1/check", json={"question": "Differentiate $f(x) = x^4 - 8x^2 + 5$.",
+                                                  "answer": "f'(x) = 4x^3 - 8x"}).json()["feedback"]
+    assert feedback.startswith("**Partly correct.** Checking your working found an error")

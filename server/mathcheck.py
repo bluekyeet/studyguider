@@ -179,7 +179,7 @@ def arithmetic_problems(text):
                 continue
             if not _close(computed, other, sign == "≈"):
                 problems.append({"claim": f"{expression} {sign} {result}", "computed": round(computed, 6), "stated": evaluate(other)})
-    return problems + carried_problems(text) + derivative_problems(text) + factor_problems(text) + simplify_problems(text) + quiz_problems(text) + unit_problems(text) + sign_problems(text) + chain_problems(text)
+    return problems + carried_problems(text) + derivative_problems(text) + factor_problems(text) + simplify_problems(text) + quiz_problems(text) + unit_problems(text) + sign_problems(text) + chain_problems(text) + expand_problems(text)
 
 
 def carried_problems(text):
@@ -392,6 +392,55 @@ def chain_problems(text):
                         problems.append({"claim": f"{before.strip()} = {after.strip()}", "computed": None, "stated": None,
                                          "message": f"The working states ${before.strip()} = {after.strip()}$, but the two sides are "
                                                     f"not equal: they give different values for the same {first[1]}."})
+    return problems
+
+
+def _with_values(side, letters, values):
+    """A side in several letters as a function of x: the first letter becomes x and each other one a number in brackets.
+    Letters side by side ("2px^2") are a product; a command or function name is left as it is."""
+    names = dict(zip(letters[1:], (f"({value})" for value in values)), **{letters[0]: "x"})
+    side = re.sub(r"\\[A-Za-z]+|sqrt|exp|ln|sin|cos|tan|[A-Za-z]", lambda m: names.get(m[0], m[0]), side)
+    return function_of_x(side)
+
+
+def expand_problems(text):
+    """An expansion that is not the bracket it expands: round 21's learner wrote "Expand the left-hand side: ... -x(p - 1) = -px - x"
+    and was marked correct, and the next lesson's recap carried its -(4p + 7)x. On a line that says expand, "bracket = terms" in
+    the same letters has to agree at several values of them. With one letter the leading terms have to agree too, so an
+    equation being solved ("2(x + 3) = x + 10") is left alone."""
+    problems = []
+    for line in (text or "").splitlines():
+        if not re.search(r"(?i)\bexpand", line) or re.search(r"(?i)mistake|\bwrong|incorrect|\berror|instead of", line):
+            continue
+        for math_text in re.findall(r"\$\$?([^$]+)\$\$?", line):
+            pieces = re.sub(r"\\[,;:! ]", " ", math_text).split("=")
+            if len(pieces) != 2 or "(" not in pieces[0] or "(" in pieces[1]:
+                continue
+            # Letters side by side are a product ("-px"); a run of four or more is a word.
+            bare = [re.sub(r"\\text\{[^{}]*\}|\\[A-Za-z]+|sqrt|exp|ln|sin|cos|tan", " ", side) for side in pieces]
+            if any(re.search(r"[A-Za-z]{4,}", side) for side in bare):
+                continue
+            letters = [sorted(set(re.findall(r"[A-Za-z]", side)) - {"e"}) for side in bare]
+            if not letters[0] or letters[0] != letters[1] or len(letters[0]) > 3:
+                continue
+            names = sorted(letters[0], key=lambda letter: letter != "x")
+            pairs = []
+            for shift in (0.29, 1.13, -0.71):
+                values = [round(shift + 0.47 * n, 2) for n in range(1, len(names))]
+                left, right = _with_values(pieces[0], names, values), _with_values(pieces[1], names, values)
+                if left is None or right is None:
+                    break
+                pairs += [(_at(left, x), _at(right, x)) for x in _SAMPLES]
+                if len(names) == 1:
+                    far = (_at(left, 1000.0), _at(right, 1000.0))
+                    if None in far or abs(far[0] - far[1]) > 0.05 * max(1.0, abs(far[0])):
+                        pairs = []
+                        break
+            pairs = [(a, b) for a, b in pairs if a is not None and b is not None]
+            if len(pairs) >= 5 and sum(abs(a - b) > 1e-6 * max(1.0, abs(a)) for a, b in pairs) * 2 > len(pairs):
+                problems.append({"claim": f"{pieces[0].strip()} = {pieces[1].strip()}", "computed": None, "stated": None,
+                                 "message": f"The working expands ${pieces[0].strip()}$ as ${pieces[1].strip()}$, but they are "
+                                            f"not equal: expanding it again gives different terms."})
     return problems
 
 

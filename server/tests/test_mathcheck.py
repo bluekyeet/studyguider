@@ -274,3 +274,16 @@ def test_a_chain_step_that_changes_the_value_is_found():
 ])
 def test_right_chains_and_equations_pass(text):
     assert mathcheck.chain_problems(text) == []
+
+
+def test_a_wrong_expansion_is_found():
+    # Round 21's learner wrote -x(p - 1) = -px - x, was marked correct, and the next day's recap carried it.
+    for text in ["Expand: $-x(p - 1) = -px - x$", "Expanding, $(x+2)(x+3) = x^2 + 6x + 6$", "Expand $(a+b)^2 = a^2 + b^2$"]:
+        assert any("expands" in problem["message"] for problem in mathcheck.expand_problems(text)), text
+
+
+@pytest.mark.parametrize("text", ["Expand: $-x(p-1) = -px + x$", "Expand $(a+b)^2 = a^2+2ab+b^2$",
+                                  "Expand and solve $2(x + 3) = x + 10$", "Expand $(x+2)(x+3) = x^2 + 5x + 6$",
+                                  "A common mistake is to expand $(a+b)^2 = a^2 + b^2$."])
+def test_right_expansions_pass(text):
+    assert mathcheck.expand_problems(text) == []

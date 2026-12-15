@@ -592,6 +592,10 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
                        "The feedback in learner_answers is an AI marker's and can be wrong: take each rule, formula and sign "
                        "in the recap from what the earlier lessons taught, check it yourself from first principles, and never "
                        "from a learner's answer or its feedback. "
+                       # Round 21's l2algebra learner wrote -x(p - 1) = -px - x, was marked correct, and day 4's recap
+                       # carried the -(4p + 7)x that followed from it.
+                       "Never copy a value, expansion or result from learner_answers into the lesson: work each one out "
+                       "again, and recap only skills an earlier lesson's worked examples showed. "
                        "Where the sources cover something an earlier lesson already taught, go beyond it with harder cases, "
                        "new contexts and assessment-style application, and with what learner_answers show the learner got "
                        "wrong or found hard or said they did not understand, so each lesson moves the learner forward. Never "

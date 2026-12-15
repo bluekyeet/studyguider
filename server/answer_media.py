@@ -185,6 +185,29 @@ def named_fault(feedback):
     return "" if not words or re.match(r"(?i)(?:nothing|none|no\b|n/?a\b|not applicable)", words) else words
 
 
+_VERDICT = r"\W*(?:your answer is\W*)?(correct|partly correct|partially correct|incorrect)\b"
+_DRAFT = re.compile(r"(?i)\bwait\b[,.!]?\s+(?:let|look|that|no\b|actually|i\b)|\bself-correction\b|\bapologi(?:es|[sz]e)\b|"
+                    r"\bon recomputation\b|\blet(?:'|’)?s (?:re-?evaluate|re-?check|check again)\b")
+
+
+def verdict(feedback):
+    """The verdict a marker's feedback begins with: correct, partly correct or incorrect, or "" when it begins with none."""
+    found = re.match(_VERDICT, feedback or "", re.I)
+    return found[1].lower().replace("partially", "partly") if found else ""
+
+
+def draft_feedback(feedback):
+    """Words showing feedback working its marking out again, or ending on a verdict other than the one it began with; "" if not."""
+    found = _DRAFT.search(feedback or "")
+    if found:
+        return feedback[max(0, found.start() - 60):found.end() + 60].strip()
+    first = verdict(feedback)
+    for later in re.finditer(r"(?i)\b(?:this|your|the) answer is\W*(correct|partly correct|partially correct|incorrect)\b", feedback or ""):
+        if first and later[1].lower().replace("partially", "partly") != first:
+            return later[0]
+    return ""
+
+
 def media_router(connect, authorised, model_reply=None, model_reply_vision=None):
     router = APIRouter(dependencies=[Depends(authorised)])
 
@@ -231,7 +254,8 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
                 # Round 20's l2algebra recall answer was called incorrect for "expand the bracket", the words of the lesson's own
                 # worked example, and for leaving out substituting W^2, which it said.
                 "Before calling anything missing, look for it in the answer in any wording, and never fault wording the lesson "
-                "itself uses. A free-recall answer that states each idea correctly in the learner's own words is correct. "
+                "itself uses. A free-recall answer that states each idea correctly in the learner's own words is correct, and correct ideas "
+                "from earlier lessons in it are not an error. "
                 "Praise only what the answer shows. "
                 # Round 20's assert recall answer added "the assert message is what shows the segmentation fault" and was called
                 # correct, and the top-of-loop answer FR = Fc - Fg was called swapped though the lesson says the same.
@@ -266,6 +290,19 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
                  + " If that is a real error or gap in the learner's answer, the answer is not correct: rewrite the feedback starting "
                  "with partly correct or incorrect. If it is not, rewrite it with Nothing is missing or wrong."}],
                 "lesson-answer-check", image) or reply
+        # Round 21's marker called a correct 20.8 m Incorrect, worked it out again in the feedback ("Wait, let's re-evaluate
+        # ... this answer is Correct") and kept the header; another called a correct 6r^2/5 wrong for an L = 2W it never wrote.
+        doubt = draft_feedback(reply)
+        if doubt or (not found and verdict(reply) not in ("", "correct")):
+            reply = model_mark(model_reply, model_reply_vision, "education", messages + [
+                {"role": "assistant", "content": reply},
+                {"role": "user", "content": (f"Your feedback works the marking out again partway through ({doubt[:300]}). " if doubt
+                 else "") + "Check your verdict: for each error you named, quote the learner's own words where it occurs and "
+                 "recompute that step. Keep each error you can find in the learner's answer, drop any you cannot, and begin with "
+                 "the verdict that follows. Reply with the final feedback only, with no rechecking in it."}],
+                "lesson-answer-check", image) or reply
+            if found and called_correct(reply):
+                reply = "**Partly correct.** Checking your working found an error: " + " ".join(found) + "\n\n" + reply
         return {"feedback": reply.strip()[:20000], "notice": "AI feedback, not a verified mark."}
 
     @router.post("/answer-images", status_code=201)

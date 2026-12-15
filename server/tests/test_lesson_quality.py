@@ -123,6 +123,9 @@ def test_thin_or_example_free_teaching_is_asked_to_expand():
     assert any("Hei Mahi" in issue for issue in teaching_depth_issues(full.replace(HEI_MAHI, "")))
     assert any("Learning goal" in issue for issue in teaching_depth_issues(full.replace("## Learning goal\nMultiply small numbers.\n", "")))
     assert not teaching_depth_issues(full.replace("## Learning goal", "## 1) Learning Goals"))
+    # Round 21's day 4 mechanics went from the Hei Mahi answers straight into Worked Example 1.
+    untaught = full.replace("## Explanation\n", "")
+    assert [issue for issue in teaching_depth_issues(untaught) if "own heading" in issue]
     # Words in the practice sections do not count as teaching.
     assert teaching_depth_issues("## Explanation\nShort.\n### Your Turn 1\n" + "word " * 1000)
 
@@ -482,6 +485,16 @@ def test_reusing_a_formula_is_not_a_repeat_or_a_copy():
     assert practice_issues(day2) == []
 
 
+def test_putting_numbers_into_a_formula_is_not_a_repeat():
+    day1 = "### Worked Example 1\nFind the weight.\n$F_g = mg = 1200 \\times 9.81 = 11772\\,\\text{N}$\n"
+    day2 = "### Worked Example 1\nFind the weight.\n$F_g=mg=950\\times9.81=9319.5\\,\\text{N}$\n"
+    assert repeat_issues(day2, [day1]) == []
+    # A letter beside a number is still a kind of problem, powers and all.
+    growth = ("### Worked Example 1\nSolve $P=6\\times4^t$ when $P=96$.\n"
+              "### Worked Example 2\nSolve $3x^2-5x+2=0$.\n")
+    assert repeat_issues(growth, [growth.replace("6\\times", "5\\times").replace("-5x", "-7x")])
+
+
 def test_the_prompts_numbering_is_removed_from_headings():
     assert strip_heading_numbers("## 1) Learning goal\nStep 1) add 3.\n### 12) Summary") == "## Learning goal\nStep 1) add 3.\n### Summary"
 
@@ -740,3 +753,15 @@ def test_general_knowledge_tags_become_one_note_per_section():
     assert out.count(GENERAL_NOTE) == 1 and "`a.out`." in out and "// (general knowledge)" in out and out.endswith("## Two\nPlain.")
     assert collapse_general_knowledge("## One\nNo tags.") == "## One\nNo tags."
 
+
+
+def test_sections_are_renumbered_in_order_and_a_dropped_your_turn_closes_the_gap():
+    # Round 21's day 4 algebra numbered its worked examples 1, 4, 2 down the page.
+    from lesson_quality import drop_your_turns, renumber_sections
+    lesson = ("### Worked Example 1: A\nOne.\n### Worked Example 4: B\nLike Worked Example 1.\n### Worked Example 2: C\nTwo.\n"
+              "### Your Turn 1\nQ1\n### Your Turn 2\nUse Worked Example 4.\n### Your Turn 3\nQ3\n")
+    renumbered = renumber_sections(lesson)
+    assert "### Worked Example 2: B\nLike Worked Example 1." in renumbered and "### Worked Example 3: C" in renumbered
+    assert "Use Worked Example 2." in renumbered and renumber_sections(renumbered) == renumbered
+    dropped = drop_your_turns(renumbered, {2})
+    assert "Use Worked Example" not in dropped and "### Your Turn 2\nQ3" in dropped and "Your Turn 3" not in dropped

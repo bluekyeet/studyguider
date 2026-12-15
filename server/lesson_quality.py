@@ -156,6 +156,34 @@ def strip_heading_numbers(text):
     return re.sub(r"(?m)^(#{1,6}[ \t]+)\d{1,2}\)[ \t]+", r"\1", text)
 
 
+def _mask_code(text):
+    """The text with fenced code blanked to spaces, so a Python comment '# x' is never read as a heading."""
+    return re.sub(r"(?ms)^\s*```.*?^\s*```", lambda m: re.sub(r"[^\n]", " ", m[0]), text)
+
+
+def renumber_sections(text):
+    """Number the Worked Examples and Your Turns in the order they appear, and every mention of them to match.
+
+    Round 21's day 4 algebra put each section's examples beside its Your Turn and numbered them 1, 4, 2, 5, 7, 3, 6."""
+    for name in (r"Worked\s+Example", r"Your\s+Turn"):
+        found = [int(m[1]) for m in re.finditer(rf"(?im)^#{{2,4}}[ \t]+{name}[ \t]+(\d+)\b", _mask_code(text))]
+        if len(set(found)) != len(found) or found == list(range(1, len(found) + 1)):
+            continue
+        new = {old: i + 1 for i, old in enumerate(found)}
+        text = re.sub(rf"(?i)\b({name}[ \t]+)(\d+)\b", lambda m: f"{m[1]}{new.get(int(m[2]), m[2])}", text)
+    return text
+
+
+def drop_your_turns(text, numbers):
+    """The lesson without the named Your Turns, the rest renumbered."""
+    heads = [m.start() for m in re.finditer(r"(?m)^#{1,4} ", _mask_code(text))] + [len(text)]
+    spans = [(start, end) for start, end in zip(heads, heads[1:])
+             if (m := re.match(r"(?i)#{2,4}[ \t]+your\s+turn[ \t]+(\d+)\b", text[start:end])) and int(m[1]) in numbers]
+    for start, end in reversed(spans):
+        text = text[:start] + text[end:]
+    return renumber_sections(text)
+
+
 def grade_label_issues(text):
     """NCEA grade names outside the learning goal (the text before the Hei Mahi), outside code."""
     body = re.split(r"(?im)^#{1,3} +hei mahi\s*$", text, maxsplit=1)
@@ -253,6 +281,12 @@ def teaching_depth_issues(text):
                       "written): the same method on different values, with the same kind of harder case the question asks for, "
                       "each under a '### Worked Example N: <skill>' heading with the others, before Common mistakes, never "
                       "titled for a Your Turn.")
+    # Round 21's day 4 mechanics went from the Hei Mahi answers straight into Worked Example 1, with no section teaching the idea.
+    before = re.split(r"(?im)^#{2,4} .*worked example", teaching, maxsplit=1)
+    if len(before) > 1 and not any(not re.match(r"(?i)(?:learning\s+goals?|hei\s+mahi(?:\s+answers)?|recap|summary)\W*$", head)
+                                   for head in re.findall(r"(?m)^#{2,4} +(.*)$", before[0])):
+        issues.append("Teach the idea under its own heading before Worked Example 1: what each term means, the rule or formula, and "
+                      "why it works, so the examples apply something already explained.")
     worked = re.findall(r"(?ims)^#{2,4} +(worked example[^\n]*)$(.*?)(?=^#{1,4} |\Z)", teaching)
     # Round 20's graphs worked $h = -5t^2 + 20t$ in Worked Examples 2 and 4, the same ball and stone, steps and answer.
     # Only the question, the text before its first step: two cubics can share a step such as $f''(x) = 6x - 6$.
@@ -607,8 +641,13 @@ def _cases(text):
         # a given measurement is data, not a kind of problem, and a unit is not a variable. Day 4 was sent back for
         # "$v=1.42\,\text{ms}^{-1}$", so a unit's power goes with it.
         bare = lambda f: re.sub(r"\\(?:text|mathrm)\{[^{}]*\}(?:\^\{?-?\d+\}?)?|\\[,;!]|\\[a-z]+", "", f, flags=re.I)
+        # Round 21's mechanics was sent back four times for "$F_g=mg=950\times9.81=9319.5\,\text{N}$", like day 1's
+        # $1200\times9.81$: putting numbers into a formula is a step every physics example takes, not a kind of problem.
+        # It is a step when no side mixes a letter with a number, once powers and subscripts are taken out.
+        sides = lambda f: re.split(r"=|\\approx", re.sub(r"_\{?\w+\}?|\^\{?-?\d+\}?", "", bare(f)))
         maths = [f for f in maths if len(f) >= 5 and re.search(r"\d", f) and re.search(r"[a-z]", bare(f), re.I)
-                 and not re.fullmatch(r"[A-Za-z](?:_\{?\w+\}?)?=-?[\d.]+", bare(f)) and not _general_formula(f)]
+                 and not re.fullmatch(r"[A-Za-z](?:_\{?\w+\}?)?=-?[\d.]+", bare(f)) and not _general_formula(f)
+                 and any(re.search(r"[a-z]", s, re.I) and re.search(r"\d", s) for s in sides(f))]
         if maths:
             cases.append((heading.strip(), re.sub(r"\d+(?:\.\d+)?", "#", maths[0]), maths[0]))
     return cases
@@ -667,10 +706,50 @@ def formula_issues(text):
     return list(dict.fromkeys(issues))
 
 
+def _tidy(lesson):
+    return renumber_sections(strip_heading_numbers(strip_grade_tags(collapse_general_knowledge(collapse_citations(strip_contamination(lesson))))))
+
+
+def _final_repair(lesson, reviewer_pass, gaps, model_reply, earlier, questions):
+    """Mend what the last review found, since no rewrite follows it: (lesson, repairs made, status).
+
+    Round 21's day 3 mechanics kept 9307.25 for 9309.20 and its day 4 programming a Your Turn on Unity tests no example
+    taught, both found by the last review. Code drops such a Your Turn, and a revision may fix only the arithmetic."""
+    checks = lambda t: (contamination_issues(t) + formula_issues(t) + teaching_structure_issues(t) + draft_text_issues(t)
+                        + grade_label_issues(t) + practice_issues(t) + repeat_issues(t, earlier, questions))
+    repairs = []
+    errors = mathcheck.issues(lesson)
+    if errors:
+        try:
+            fixed = model_reply("education", [
+                {"role": "system", "content": "You are a tutor correcting arithmetic in a lesson for a New Zealand student. Fix ONLY "
+                 "the arithmetic errors listed, and any later value worked out from a wrong one; change no other word, "
+                 "heading, question or example. Return only the complete lesson."},
+                {"role": "user", "content": json.dumps({"lesson": lesson, "arithmetic_errors": errors}, ensure_ascii=False)},
+            ], task="lesson-revise")
+        except Exception:
+            fixed = None
+        if isinstance(fixed, str) and fixed.strip() and len(fixed) <= 100000:
+            fixed = _tidy(fixed)
+            (examples, words), (new_examples, new_words) = teaching_size(lesson), teaching_size(fixed)
+            if (len(mathcheck.issues(fixed)) < len(errors) and len(checks(fixed)) <= len(checks(lesson))
+                    and new_examples >= examples and new_words >= 0.95 * words):
+                lesson = fixed
+                repairs.append(f"fixed arithmetic: {'; '.join(errors)[:300]}")
+    # The free-recall Your Turn is never in the coverage, and at least three Your Turns stay.
+    turns = len(re.findall(r"(?im)^#{2,4}[ \t]+your\s+turn\b", _mask_code(lesson)))
+    if gaps and turns - len(gaps) >= 3:
+        lesson = drop_your_turns(lesson, gaps)
+        repairs.append(f"dropped Your Turn {', '.join(map(str, sorted(gaps)))}, which no worked example teaches")
+        gaps = set()
+    clean = reviewer_pass and not gaps and not checks(lesson) and not mathcheck.issues(lesson)
+    return lesson, repairs, "passed" if clean else "flagged"
+
+
 def review_and_revise(lesson, evidence, model_reply, progress=None, earlier=(), beyond="", questions=()):
     from reviews import _clean_json
     last_review = None
-    lesson = strip_heading_numbers(strip_grade_tags(collapse_general_knowledge(collapse_citations(strip_contamination(lesson)))))
+    lesson = _tidy(lesson)
     # Round 19's reviser swapped one repeated quadratic for another earlier lessons had also used.
     used = sorted(set().union(*(lesson_problems(text) for text in earlier))) if earlier else []
     for attempt in range(3):
@@ -689,6 +768,7 @@ def review_and_revise(lesson, evidence, model_reply, progress=None, earlier=(), 
             if not isinstance(verdict, dict) or type(verdict.get("pass")) is not bool or not isinstance(verdict.get("issues"), list) or any(not isinstance(i, str) for i in verdict["issues"]):
                 raise ValueError("Invalid reviewer verdict")
             last_review = json.dumps(verdict)
+            reviewer_pass, gaps = verdict["pass"], set()
             # Round 7's reviewer passed Your Turns whose method was never worked; naming the example for each makes a gap explicit.
             coverage = verdict.get("coverage")
             for entry in coverage if isinstance(coverage, list) else []:
@@ -698,6 +778,8 @@ def review_and_revise(lesson, evidence, model_reply, progress=None, earlier=(), 
                 missing = entry.get("steps_not_shown") or []
                 missing = [missing] if isinstance(missing, str) else [str(m) for m in missing if m]
                 if not entry.get("worked_example") or missing:
+                    if isinstance(entry.get("your_turn"), int):
+                        gaps.add(entry["your_turn"])
                     verdict["pass"] = False
                     verdict["issues"].append(f"Your Turn {entry.get('your_turn')} needs steps no worked example shows"
                                              + (f" ({'; '.join(missing)[:300]})" if missing else "")
@@ -744,7 +826,10 @@ def review_and_revise(lesson, evidence, model_reply, progress=None, earlier=(), 
             if verdict["pass"] and not verdict["issues"]:
                 return lesson, last_review, "passed"
             if attempt == 2:
-                return lesson, last_review, "flagged"
+                lesson, repairs, status = _final_repair(lesson, reviewer_pass, gaps, model_reply, earlier, questions)
+                if repairs:
+                    last_review = json.dumps({**verdict, "final_repairs": repairs})
+                return lesson, last_review, status
             if progress:
                 progress("rewriting", "Fixing the problems the reviewer found")
             revised = model_reply("education", [
@@ -758,7 +843,7 @@ def review_and_revise(lesson, evidence, model_reply, progress=None, earlier=(), 
             ], task="lesson-revise")
             if not isinstance(revised, str) or not revised.strip() or len(revised) > 100000:
                 raise ValueError("Invalid revision")
-            lesson = strip_heading_numbers(strip_grade_tags(collapse_general_knowledge(collapse_citations(strip_contamination(revised)))))
+            lesson = _tidy(revised)
         except Exception:
             # Preserve generated work on provider failure; never promote it to ready.
             return lesson, last_review, "unavailable"
