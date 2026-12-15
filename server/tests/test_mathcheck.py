@@ -287,3 +287,9 @@ def test_a_wrong_expansion_is_found():
                                   "A common mistake is to expand $(a+b)^2 = a^2 + b^2$."])
 def test_right_expansions_pass(text):
     assert mathcheck.expand_problems(text) == []
+
+
+def test_a_subscript_is_not_a_value():
+    # Round 22's graphs lesson: "$x_1 = 3 + 2.449 = 5.449$" was read as 1 = 3 + 2.449.
+    assert arithmetic_problems("$x_1 = 3 + 2.449 = 5.449$ and $x_2 = 3 - 2.449 = 0.551$") == []
+    assert arithmetic_problems("$x_1 = 3 + 2.449 = 5.5$")

@@ -741,7 +741,18 @@ def _final_repair(lesson, reviewer_pass, gaps, model_reply, earlier, questions):
     if gaps and turns - len(gaps) >= 3:
         lesson = drop_your_turns(lesson, gaps)
         repairs.append(f"dropped Your Turn {', '.join(map(str, sorted(gaps)))}, which no worked example teaches")
+        turns -= len(gaps)
         gaps = set()
+    # Round 22's day 3 programming kept seven Your Turns, two of them an earlier lesson's programs: a Your Turn that repeats
+    # a problem goes, then the last ones before the free-recall one until five are left.
+    repeated = sorted({int(m[1]) for issue in practice_issues(lesson) + repeat_issues(lesson, earlier, questions)
+                       if (m := re.match(r"(?:The program in )?Your Turn (\d+)\b", issue)) and int(m[1]) < turns})[:max(0, turns - 3)]
+    kept = [n for n in range(1, turns) if n not in repeated]
+    extra = kept[max(0, 4):] if len(kept) > 4 else []
+    if repeated or extra:
+        lesson = drop_your_turns(lesson, set(repeated) | set(extra))
+        repairs.append(f"dropped Your Turn {', '.join(map(str, sorted(set(repeated) | set(extra))))}, which "
+                       + ("repeated a problem or " if repeated else "") + "went past five")
     clean = reviewer_pass and not gaps and not checks(lesson) and not mathcheck.issues(lesson)
     return lesson, repairs, "passed" if clean else "flagged"
 

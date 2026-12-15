@@ -765,3 +765,25 @@ def test_sections_are_renumbered_in_order_and_a_dropped_your_turn_closes_the_gap
     assert "Use Worked Example 2." in renumbered and renumber_sections(renumbered) == renumbered
     dropped = drop_your_turns(renumbered, {2})
     assert "Use Worked Example" not in dropped and "### Your Turn 2\nQ3" in dropped and "Your Turn 3" not in dropped
+
+
+def test_the_last_repair_drops_a_repeated_your_turn_and_any_past_five(monkeypatch):
+    # Round 22's day 3 programming kept seven Your Turns, two of them an earlier lesson's programs.
+    import lesson_quality
+    monkeypatch.setattr(lesson_quality, "formula_issues", lambda text: [])
+    lesson = (HEI_MAHI + "## Explanation\nSolve.\n### Worked Example 1\nSolve $2x^2 - 7x + 3 = 0$.\n"
+              + "\n".join(f"### Your Turn {i}\nQuestion {i}." for i in range(1, 7))
+              + "\n### Your Turn 7\nWithout looking back, write the key ideas of this lesson.\n## Summary\nDone.\n")
+    lesson = lesson.replace("Question 2.", "Solve $2x^2 - 7x + 3 = 0$.")
+    fixed, repairs, _ = lesson_quality._final_repair(lesson, True, set(), None, (), ())
+    assert [line for line in fixed.splitlines() if line.startswith("### Your Turn")] == [f"### Your Turn {i}" for i in range(1, 6)]
+    assert fixed.count("Solve $2x^2 - 7x + 3 = 0$.") == 1 and "Question 6." not in fixed
+    assert "### Your Turn 5\nWithout looking back" in fixed and repairs == ["dropped Your Turn 2, 6, which repeated a problem or went past five"]
+    # An earlier lesson's program goes too.
+    program = "```c\n#include <stdio.h>\nint main(void) {\n    for (int i = 0; i < 3; i++) printf(\"%d\\n\", i);\n    return 0;\n}\n```\n"
+    traced = lesson.replace("Question 3.", "Trace:\n" + program)
+    earlier = "### Your Turn 1\nTrace:\n" + program.replace("3", "4")
+    assert "dropped Your Turn 2, 3" in lesson_quality._final_repair(traced, True, set(), None, [earlier], ())[1][0]
+    # Five Your Turns with no repeat are left as they are.
+    five = HEI_MAHI + practice_sections(5)
+    assert lesson_quality._final_repair(five, True, set(), None, (), ())[:2] == (five, [])

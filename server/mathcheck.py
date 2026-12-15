@@ -92,6 +92,9 @@ def _tail(side):
     # "f''(\sqrt{6}) = ...", "f(2) = 9": the bracket is what a function is applied to, not the value it is equal to.
     if match.group(1).startswith("(") and re.search(r"[A-Za-zα-ω']$", side[:match.start()]):
         return ""
+    # Round 22's "x_1 = 3 + 2.449 = 5.449": a number after '_' is a subscript, not a value.
+    if re.search(r"_\s*$", side[:match.start()]):
+        return ""
     # "from 0 to 1: -1 - 0 = -1", "the change is -1 - 0": a minus touching the number, after no number or variable, is its sign.
     if re.search(r"(?:^|[^\w)\s]|[A-Za-z]{2,})\s*-$", side[:match.start()]):
         return "-" + match.group(1).strip()
