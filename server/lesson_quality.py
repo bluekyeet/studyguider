@@ -389,12 +389,13 @@ def practice_issues(text):
     prose = [re.findall(r"\w+", re.sub(r"(?s)```.*?```|\$[^$]*\$", " ", body).lower()) for body in yours]
     sums = [sorted(re.sub(r"\s+", "", f) for f in re.findall(r"\$([^$]+)\$", body)) for body in yours]
     code = [_programs(body) for body in yours]
-    same = next(((i, j) for j in range(len(yours)) for i in range(j) if len(prose[j]) >= 10 and (
+    # Round 20's programming day 3 had three output-tracing Your Turns alike, and naming only the first pair left the third.
+    same = [next(((i, j) for i in range(j) if len(prose[j]) >= 10 and (
         (sums[i] == sums[j] and _alike(prose[i], prose[j], 0.85))
         or (code[i] and code[j] and _alike(code[i][0], code[j][0], 0.9, anonymous=True) and _alike(prose[i], prose[j], 0.6)))),
-        None)
-    issues += [f"Your Turn {same[1] + 1} is Your Turn {same[0] + 1} again; set a different problem that practises "
-               f"another part of the lesson."] if same else []
+        None) for j in range(len(yours))]
+    issues += [f"Your Turn {j + 1} is Your Turn {i + 1} again; set a different problem that practises "
+               f"another part of the lesson." for i, j in filter(None, same)]
     # Round 20's mechanics had "### Worked Example for Your Turn 2", the Your Turn's steps with other numbers just before it.
     for_turn = re.findall(r"(?im)^#{2,4} +(worked example[^\n]*\bfor\s+your\s+turn[^\n]*)$", text)
     issues += [f"'{h.strip()}' gives a Your Turn's working away before the learner tries it; make it a numbered worked "

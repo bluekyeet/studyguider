@@ -238,6 +238,12 @@ def test_outputs_match_code_and_your_turns_do_not_copy_examples():
     twice = full.replace("### Your Turn 1\n", "### Your Turn 1\n" + question, 1).replace("### Your Turn 2\n", "### Your Turn 2\n" + question, 1)
     assert any("Your Turn 2 is Your Turn 1 again" in issue for issue in practice_issues(twice))
     assert not any("again;" in issue for issue in practice_issues(full))
+    # Every repeat is named, not only the first pair.
+    thrice = full.replace("### Your Turn 3\n", "### Your Turn 3\n" + question + "### Your Turn 4\n" + question
+                          + "### Your Turn 5\n").replace("### Your Turn 1\n", "### Your Turn 1\n" + question, 1)
+    assert [i for i in practice_issues(thrice) if "again;" in i] == [
+        "Your Turn 3 is Your Turn 1 again; set a different problem that practises another part of the lesson.",
+        "Your Turn 4 is Your Turn 1 again; set a different problem that practises another part of the lesson."]
     # A problem an earlier lesson worked or set is sent back; a general formula is meant to be reused.
     yesterday = "### Your Turn 3\nSolve $2x^2 - 7x + 3 = 0$ and use $v = u + at$.\n"
     assert any("$2x^2-7x+3=0$ in Worked Example 1 was" in issue for issue in repeat_issues(full, [yesterday]))
