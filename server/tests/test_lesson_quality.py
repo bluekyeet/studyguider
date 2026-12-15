@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from lesson_quality import review_and_revise, collapse_citations, contamination_issues, draft_text_issues, formula_issues, strip_contamination, teaching_depth_issues, teaching_structure_issues
+from lesson_quality import review_and_revise, collapse_citations, contamination_issues, draft_text_issues, formula_issues, grade_label_issues, strip_grade_tags, strip_contamination, teaching_depth_issues, teaching_structure_issues
 
 
 def practice_sections(count=3):
@@ -100,7 +100,7 @@ def test_thin_or_example_free_teaching_is_asked_to_expand():
     output_only = (HEI_MAHI + "## Explanation\nCall `assert(x > 0)`.\n### Worked Example 1\n```text\nrun 6 times\n```\n"
                    "### Worked Example 2\n```text\nrun 5 times\n```\n" + "word " * 1000 + "\n" + practice_sections())
     assert any("fenced block" in issue for issue in teaching_depth_issues(output_only))
-    assert not teaching_depth_issues(output_only.replace("```text", "```c\nassert(x > 0);\n```\n```text"))
+    assert not teaching_depth_issues(output_only.replace("```text", "```c\nint main(void) { assert(x > 0); }\n```\n```text"))
     full = (HEI_MAHI + "## Explanation\n" + "word " * 1000 + "\n### Worked Example 1: Solving\n$2x = 6$ so $x = 3$.\n"
             "### Worked Example 2: Negatives\n$-2x = 6$ so $x = -3$.\n" + practice_sections())
     assert not teaching_depth_issues(full)
@@ -123,7 +123,41 @@ def test_hei_mahi_answers_do_not_point_at_other_lessons():
     full = (HEI_MAHI + "## Explanation\n" + "word " * 1000 + "\n### Worked Example 1\n$x = 3$.\n### Worked Example 2\n$x = 4$.\n"
             + practice_sections())
     assert not teaching_depth_issues(full)
-    assert any("previous lesson" in issue for issue in teaching_depth_issues(full.replace("1. 12.", "1. 12, as in the previous lesson.")))
+    assert any("Hei Mahi answers" in issue for issue in teaching_depth_issues(full.replace("1. 12.", "1. 12, as in the previous lesson.")))
+    # Round 7 pointed at outline sections the lesson did not have.
+    assert teaching_depth_issues(full.replace("1. 12.", "1. 12: taught in the Expanding Brackets section."))
+    assert not teaching_depth_issues(full.replace("1. 12.", "1. 12: three groups of four make twelve."))
+
+
+def test_an_assert_is_shown_in_a_program_that_runs():
+    full = (HEI_MAHI + "## Explanation\n" + "word " * 1000 + "\n### Worked Example 1\n```c\nassert(x > 0);\n```\n"
+            "### Worked Example 2\n$x = 4$.\n" + practice_sections())
+    assert any("complete program" in issue for issue in teaching_depth_issues(full))
+    runnable = full.replace("assert(x > 0);", "#include <assert.h>\nint main(void) { int x = 0; assert(x > 0); }")
+    assert not teaching_depth_issues(runnable)
+    assert not teaching_depth_issues(full.replace("```c", "```python"))
+
+
+def test_grade_labels_are_stripped_or_flagged_after_the_learning_goal():
+    assert strip_grade_tags("Explain why (Merit/Excellence).\nFind x [Achieved].") == "Explain why.\nFind x."
+    goal = "# Learning goal\nWork towards Merit in 91027.\n" + HEI_MAHI
+    assert not grade_label_issues(goal + "## Explanation\nAn excellent answer links cause and effect.")
+    assert grade_label_issues(goal + "### Worked Example 3: Model Answer for Excellence\nText.")
+
+
+def test_your_turn_without_a_worked_example_is_sent_back():
+    calls = []
+
+    def reply(model, messages, task):
+        calls.append(task)
+        if task == "lesson-review":
+            return ('{"pass":true,"issues":[],"coverage":[{"your_turn":1,"worked_example":"Worked Example 1"},'
+                    '{"your_turn":2,"worked_example":null}]}' if len(calls) == 1 else '{"pass":true,"issues":[]}')
+        assert "Your Turn 2 uses a method" in messages[-1]["content"]
+        return synthetic_lesson()
+
+    lesson, review, status = review_and_revise(synthetic_lesson(), {}, reply)
+    assert status == "passed" and calls == ["lesson-review", "lesson-revise", "lesson-review"]
 
 
 def test_repeated_citations_keep_the_last_in_each_section():
