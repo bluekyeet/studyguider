@@ -23,6 +23,8 @@ _CONTAMINATION = (
     # The prompt's own lines: round 20's graphs lesson opened "1) Learning goal, tied to the outcomes or standards in
     # learning_topic.outcomes, in plain words; ...".
     r"\blearning_topic\.outcomes\b|\b(?:cases_already_worked|problems_already_used|earlier_lessons|learner_answers|completed_lessons|review_focus)\b",
+    # Round 20's programming Your Turns each began "Learning outcome: LO1", the course's label rather than a question.
+    r"(?im)^[\s*_]*learning outcomes?[\s*_]*:[\s*_]*LO\s?\d+(?:\s*(?:,|and)\s*LO\s?\d+)*[\s*_.]*$",
 )
 
 
@@ -105,7 +107,7 @@ _DRAFT_TEXT = re.compile(r"(?i)\bwait,? (?:let(?:'|’)?s|let us|let me|that(?:'
                          # let us expand carefully"; an earlier one had "(Note: If the numerator was ...)".
                          r"\(note:\s*(?:alternatively\b|if the (?:numerator|denominator|equation|question|table) (?:was|were)\b)|"
                          r"\bstandard (?:ncea|evidence) form\b|\b(?:let(?:'|’)?s|let us) (?:expand|calculate|redo) (?:this |it )?carefully\b|"
-    r"\b(?:let(?:'|’)?s|let us) also examine the general\b|\bthough both (?:roots|solutions|values) are valid\b")
+    r"\b(?:let(?:'|’)?s|let us) also examine the general\b|\b(?:using|with) (?:the )?standard exam values\b|\bthough both (?:roots|solutions|values) are valid\b")
 
 
 _GRADE = r"(?:Not Achieved|Achieved|Merit|Excellence)"

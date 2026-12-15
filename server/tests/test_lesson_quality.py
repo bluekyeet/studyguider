@@ -357,6 +357,7 @@ def test_citations_wrapped_in_round_brackets_are_unwrapped():
     ("$3t(3)$ becomes $9t$ (or working from the standard evidence form), let us expand carefully: $3t + 3t - 15$.", True),
     ("*(Note: It is completely fine if you do not know the answers yet!)*", False),
     ("we reject $x = -\\sqrt{6}$ (though both roots are valid algebraically). Let us also examine the general approach.", True),
+    ("$\\omega = 31.57$ (or using standard exam values, $\\omega = 31.2$).", True),
 ])
 def test_second_thoughts_left_in_the_text_are_flagged(text, flagged):
     assert bool(draft_text_issues(text)) is flagged
@@ -512,6 +513,10 @@ def test_a_prompt_line_copied_into_the_lesson_is_removed():
               "it promises.\n\nThe learning goal of this lesson is to find a parabola's vertex.")
     assert strip_contamination(leaked) == "The learning goal of this lesson is to find a parabola's vertex."
     assert not contamination_issues("Learning outcomes: the learner's answers show the earlier lesson's method.")
+    # The course's outcome label above a Your Turn is not part of the question.
+    assert strip_contamination("### Your Turn 1\nLearning outcome: LO1\n\nExplain a unit test.") == "### Your Turn 1\n\nExplain a unit test."
+    assert strip_contamination("**Learning outcomes:** LO2 and LO3\nText.") == "Text."
+    assert not contamination_issues("Learning outcome: LO1 is about testing small programs.")
 
 
 def test_harness_note_set_as_code_is_caught_and_removed():
