@@ -129,6 +129,15 @@ def test_a_lesson_answer_with_a_graph_is_checked_with_its_image():
     assert Image.open(io.BytesIO(seen["image"])).format == "PNG"
 
 
+def test_a_lesson_answer_with_a_wrong_derivative_reaches_the_marker_with_the_error():
+    seen = {}
+    api = client(Images(), model_reply=lambda model, messages, task: seen.update(prompt=messages[1]["content"]) or "Incorrect.")
+    api.post("/lessons/1/check", json={"question": "Differentiate $f(x) = x^4 - 8x^2 + 5$.", "answer": "f'(x) = 4x^3 - 8x"})
+    assert "4x^3 - 8x, but that is not the derivative" in json.loads(seen["prompt"])["errors_found_by_code"][0]
+    api.post("/lessons/1/check", json={"question": "Differentiate $f(x) = x^4 - 8x^2 + 5$.", "answer": "f'(x) = 4x^3 - 16x"})
+    assert "errors_found_by_code" not in json.loads(seen["prompt"])
+
+
 def test_answer_forms_for_lesson_wording():
     forms = client(Images()).post("/answer-forms", json={"question": "Sketch the graph of y = x^2 on the axes."}).json()["answer_forms"]
     assert [f["kind"] for f in forms] == ["graph", "text"]

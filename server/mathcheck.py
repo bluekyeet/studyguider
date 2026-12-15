@@ -411,6 +411,38 @@ def unit_problems(text):
     return problems
 
 
+def typed_maths(text):
+    """A typed answer's maths put between $ signs, as a lesson writes it, so the checks that read only $...$ see it. Round 20's
+    learner typed "f'(x) = 4x^3 - 8x" for x^4 - 8x^2 + 5; "So 4x = 0, giving x = 0" becomes "$4x = 0$ $x = 0$", and the words
+    between stay as words. A line that already has $ signs is left alone. A spelled-out Greek letter ("144 - 3.00 theta") is a
+    symbol, and " x " between numbers or brackets ("0.150 x (1.80)^2") is times."""
+    lines = []
+    for line in (text or "").splitlines():
+        if "$" in line or "=" not in line:
+            lines.append(line)
+            continue
+        line = re.sub(r"\b(theta|omega|alpha|beta|lambda|mu|sigma|delta|tau|phi|rho|pi)\b", r"\\\1 ", line)
+        line = re.sub(r"(?<=[\d)])[ \t]+x[ \t]+(?=[\d(])", r" \\times ", line)
+        # The separators stay, so "= 8x, 3 x 5 = 15" does not run together as 8x 3 x 5.
+        pieces = re.split(r"([,;:]\s+|\.(?:\s+|$))", line)
+        for index in range(0, len(pieces), 2):
+            if "=" in pieces[index]:
+                words = re.match(r"\s*(?:[A-Za-z]{2,}\s+)*", pieces[index]).group(0)
+                pieces[index] = words + "$" + pieces[index][len(words):].strip() + "$"
+        lines.append("".join(pieces))
+    return "\n".join(lines)
+
+
+def answer_problems(question, answer):
+    """Code-checked errors in a learner's working, as sentences for the marker. The question comes first, so a derivative in the
+    answer is checked against the function the question gives; an error already in the question is not the learner's, nor is a
+    slip the learner points out ("I first wrote 4^3 = 12 ... but")."""
+    in_question = {p["claim"] for p in arithmetic_problems(question)}
+    kept = "\n".join(line for line in (answer or "").splitlines()
+                     if not re.search(r"(?i)mistake|\bwrong|incorrect|\berror|instead of|first wrote|at first|\bslip", line))
+    return describe([p for p in arithmetic_problems((question or "") + "\n" + typed_maths(kept)) if p["claim"] not in in_question])
+
+
 def describe(problems, limit=6):
     """Problems as sentences for a writer to fix, or for a learner to see as a warning."""
     return [p.get("message") or f"The working states {p['claim']}, but that comes to {_number(p['computed'])}, not {_number(p['stated'])}."

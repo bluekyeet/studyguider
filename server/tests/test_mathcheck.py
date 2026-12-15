@@ -117,6 +117,27 @@ def test_right_factorisations_pass(text):
     assert mathcheck.factor_problems(text) == []
 
 
+def test_a_typed_answer_is_checked_against_the_function_in_the_question():
+    # Round 20: both were marked correct.
+    question = "Find the stationary points of $f(x) = x^4 - 8x^2 + 5$."
+    found = mathcheck.answer_problems(question, "f(x) = x^4 - 8x^2 + 5\nf'(x) = 4x^3 - 8x\nSet 4x^3 - 8x = 0. Factor out 4x: 4x(x^2 - 2) = 0.\nf''(x) = 12x^2 - 8")
+    assert len(found) == 2 and "f'(x) = 4x^3 - 8x" in found[0]
+    assert mathcheck.answer_problems(r"Differentiate $f(x) = 6x^4 - \frac{3}{x} + 2\sqrt[3]{x}$.",
+                                     "Index form: $f(x) = 6x^4 - 3x^{-1} + 2x^{\\frac{1}{3}}$\n"
+                                     r"Final answer: $f'(x) = 24x^3 - 3x^{-2} + \frac{2}{3}x^{-\frac{2}{3}}$")
+    assert mathcheck.answer_problems(question, "f'(x) = 4x^3 - 16x\nSo 4x = 0, giving x = 0, or x^2 - 4 = 0, giving x = plus or minus 2.\nf''(x) = 12x^2 - 16") == []
+
+
+@pytest.mark.parametrize("answer", [
+    "Check: x x x = x^2, x x 5 + 3 x x = 8x, 3 x 5 = 15.",                               # the comma keeps 8x and 3 apart
+    "Fc = mv^2/r = 0.150 x (1.80)^2 / 0.600 = 0.150 x 3.24 / 0.600 = 0.81 N.",          # x before a bracket is times
+    "0 = 144 - 3.00 theta",                                                              # theta is a symbol, not a unit
+    "I first wrote 4^3 = 12 because I multiplied 4 by 3, but 4^3 = 64.",                 # a slip the learner corrects
+])
+def test_right_typed_working_is_not_flagged(answer):
+    assert mathcheck.answer_problems("", answer) == []
+
+
 def test_nothing_unsafe_is_ever_evaluated():
     assert mathcheck.evaluate("__import__('os').system('echo hi')") is None
     assert mathcheck.evaluate("9 ** 9 ** 9") is None
