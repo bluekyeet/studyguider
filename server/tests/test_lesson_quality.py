@@ -572,6 +572,9 @@ def test_a_lesson_that_leaves_the_learners_question_unanswered_is_sent_back(monk
     def reply(model, messages, task):
         if task == "lesson-review":
             assert "unanswered" in messages[0]["content"]
+            # Round 20's day 4 reviewer read an ask's "Your Turn 2" as the new lesson's, and flagged same-method practice.
+            assert "is the last lesson's, not this one's" in messages[0]["content"]
+            assert "do not flag it for being like that example" in messages[0]["content"]
             unanswered = [] if sent else ["Which normal force formula is right at the top of a loop?"]
             return json.dumps({"pass": True, "issues": [], "unanswered": unanswered})
         sent.append(json.loads(messages[-1]["content"]))
