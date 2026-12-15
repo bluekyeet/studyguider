@@ -208,6 +208,11 @@ def test_outputs_match_code_and_your_turns_do_not_copy_examples():
     asked = full.replace("What is 3 times 4?", "What is debug code used for?")
     assert any('"what is debug code used for"' in issue for issue in repeat_issues(asked, [asked]))
     assert not any("Hei Mahi question" in issue for issue in repeat_issues(asked, [asked.replace("debug code", "a unit test")]))
+    # The same kinds of problem with new numbers teach nothing new; one revisited case is allowed.
+    day1 = "### Worked Example 1\nSolve $x^2 + 7x + 10 = 0$.\n### Worked Example 2\nSolve $3x + 4 = 19$.\n"
+    day2 = "### Worked Example 1\nSolve $x^2 + 9x + 20 = 0$.\n### Your Turn 1\nSolve $5x + 7 = 22$.\n"
+    assert any("Worked Example 1 ($x^2+9x+20=0$, like $x^2+7x+10=0$)" in i for i in repeat_issues(day2, [day1]))
+    assert not repeat_issues(day2.replace("5x + 7", "5x - 7"), [day1])
     assumed = full.replace("## Explanation\n", "## Explanation\nThis lesson assumes you already know loops.\n")
     assert any("builds on" in issue for issue in teaching_depth_issues(assumed))
     headings = "This lesson builds on Sections: Worked Example 1: Loops, recapped below.\n" + full

@@ -373,7 +373,29 @@ def repeat_issues(text, earlier=()):
     asked = [q for q in _hei_mahi_questions(text) if any(_alike(q.split(), old.split(), 0.9) for old in old_questions)]
     issues += [f"Hei Mahi question \"{q}\" was asked in an earlier lesson; ask about the idea in a new way or on a new "
                f"case." for q in asked[:2]]
+    # Round 20's day 2 algebra worked x^2+9x+20 and 5x-7=18 after day 1's x^2+7x+10 and 3x+4=19: new numbers, the same
+    # case, so the learner who asked for negatives and common factors met nothing new. One revisited case is fine.
+    old_cases = {shape: problem for lesson in earlier for _, shape, problem in _cases(lesson)}
+    again = [(heading, problem, old_cases[shape]) for heading, shape, problem in _cases(text) if shape in old_cases]
+    if len(again) >= 2:
+        issues.append("These work the same case as an earlier lesson with only the numbers changed: "
+                      + "; ".join(f"{h} (${p}$, like ${o}$)" for h, p, o in again[:6])
+                      + ". Replace them with cases no earlier lesson worked, such as negative numbers, a different sign "
+                        "pattern, a coefficient or common factor, another form or a harder step, choosing what the "
+                        "learner's answers show they got wrong.")
     return issues
+
+
+def _cases(text):
+    """Each worked example's and Your Turn's first maths with a number and a variable, with its numbers taken out: the
+    kind of problem it is, as (heading, shape, maths)."""
+    cases = []
+    for heading, body in re.findall(r"(?ims)^#{2,4} +((?:worked example|your\s+turn)[^\n]*)$(.*?)(?=^#{1,4} |\Z)", text):
+        maths = [re.sub(r"\s+", "", f) for line in body.splitlines() for f in re.findall(r"\$([^$]+)\$", line)]
+        maths = [f for f in maths if len(f) >= 5 and re.search(r"\d", f) and re.search(r"[a-z]", re.sub(r"\\[a-z]+", "", f), re.I)]
+        if maths:
+            cases.append((heading.strip(), re.sub(r"\d+(?:\.\d+)?", "#", maths[0]), maths[0]))
+    return cases
 
 
 def formula_issues(text):

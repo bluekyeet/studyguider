@@ -550,15 +550,20 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
                        "new contexts and assessment-style application, and with what learner_answers show the learner got "
                        "wrong or found hard or said they did not understand, so each lesson moves the learner forward. Never "
                        "reuse a problem from previous_lesson or learner_answers, or any in problems_already_used, and never "
-                       "set a program from them again with new names or numbers; give fresh numbers, situations and bugs.")
-        from lesson_quality import lesson_problems
+                       "set a program from them again with new names or numbers; give fresh numbers, situations and bugs. "
+                       "cases_already_worked are the earlier lessons' problems: a problem of the same form with only the "
+                       "numbers changed is not new, so work other cases, such as negatives, other sign patterns, "
+                       "coefficients, common factors or harder steps.")
+        from lesson_quality import lesson_problems, _cases
         used = sorted(set().union(*(lesson_problems(r[0]) for r in shown))) if shown and not from_beginning else []
+        cases = list(dict.fromkeys(p for r in shown for _, _, p in _cases(r[0]))) if shown and not from_beginning else []
         report("writing", "Writing the lesson")
         lesson = model_reply("education", [
             {"role": "system", "content": system},
             {"role": "user", "content": json.dumps({"query": query, "evidence": evidence,
                  "review_focus": review_focus, "completed_lessons": [r[0] for r in completed],
                  "previous_lesson": lesson_recap(previous[0]) if previous else None, "problems_already_used": used[:40],
+                 "cases_already_worked": cases[:40],
                  # Round 19's day 3 and 4 lessons saw only day 2's recap, so they taught day 1 again.
                  "earlier_lessons": [lesson_recap(r[0], 1200) for r in shown[1:]] if previous and not from_beginning else [],
                  "learner_strengths": [{"concept": r[0], "correct_answers": r[1]} for r in strengths],
