@@ -65,6 +65,8 @@ fun main() {
     check(chunk.body == "Pick one.\n\n```choice\n\nWhich?\n\nA. One *\n\nB. Two\n\n```\n\nThen explain.") { chunk.body }
     // The new lesson structure: pre-questions are not practice; the last Your Turn is free recall.
     check(LessonChunk("Before you start", emptyList()).isPreQuestions && !LessonChunk("Before you start", emptyList()).isPractice)
+    check(LessonChunk("Hei Mahi", emptyList()).isPreQuestions && !LessonChunk("Hei Mahi", emptyList()).isPractice)
+    LessonChunk("Hei Mahi answers", emptyList()).let { check(!it.isPreQuestions && !it.isPractice) }
     check(LessonChunk("Your Turn 4", listOf("paragraph" to "Without looking back, write the key ideas of this lesson.")).isFreeRecall)
     check(!LessonChunk("Your Turn 1", listOf("paragraph" to "Calculate the speed.")).isFreeRecall)
     // A table in a lesson section is one table: found as a run of rows, and kept on consecutive lines for the answer forms.

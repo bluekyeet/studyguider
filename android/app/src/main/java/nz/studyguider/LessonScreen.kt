@@ -128,8 +128,10 @@ private suspend fun deleteLesson(base: String, token: String, lessonId: Long) = 
 /** A lesson section: a heading plus the material that follows it. */
 data class LessonChunk(val title: String, val blocks: List<Pair<String, String>>, val choices: List<ChoiceSpan> = emptyList()) {
     val body get() = blocks.joinToString("\n\n") { it.second }
-    /** "Before you start": questions to try before reading, where being wrong is expected. */
-    val isPreQuestions get() = Regex("before you (start|read|begin)|pre-?questions?|pre-?test", RegexOption.IGNORE_CASE).containsMatchIn(title)
+    /** "Hei Mahi" (the do-now starter) or "Before you start": questions to try before reading, where being wrong is expected.
+     *  Its answers section ("Hei Mahi answers") is ordinary reading. */
+    val isPreQuestions get() = Regex("hei mahi|do now|before you (start|read|begin)|pre-?questions?|pre-?test", RegexOption.IGNORE_CASE).containsMatchIn(title) &&
+        !title.contains("answer", true)
     /** Sections that are practice rather than reading. */
     val isPractice get() = !isPreQuestions && (title.contains("your turn", true) || title.contains("question", true) || title.contains("check", true) || title.contains("quiz", true))
     /** The blocks of the Markdown table that block [index] belongs to, or null when it is not a table row. */

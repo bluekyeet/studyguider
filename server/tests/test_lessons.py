@@ -123,6 +123,8 @@ class Database:
             self.result = (1,) if params[0] == 1 else None
         elif "completed_at IS NOT NULL" in sql:
             self.result = []
+        elif "SELECT lesson FROM lessons WHERE topic_id" in sql:
+            self.result = next(((r[3],) for r in reversed(self.rows) if r[1] == params[0]), None)
         elif "FROM lessons WHERE topic_id" in sql:
             self.result = [r for r in reversed(self.rows) if r[1] == params[0]][params[2]:params[2] + params[1]]
         elif "UPDATE lesson_schedule_runs" in sql:

@@ -88,19 +88,36 @@ def test_structure_failure_can_be_rewritten_and_promoted():
     assert (lesson, json.loads(review), status) == (corrected, {"pass": True, "issues": []}, "passed")
 
 
+HEI_MAHI = "## Hei Mahi\n1. What is 3 times 4?\n## Hei Mahi answers\n1. 12.\n"
+
+
 def test_thin_or_example_free_teaching_is_asked_to_expand():
-    assert len(teaching_depth_issues(synthetic_lesson())) == 1
-    no_example = "## Explanation\nSolve $2x = 6$.\n" + "word " * 1000 + "\n" + practice_sections()
+    assert len(teaching_depth_issues(HEI_MAHI + synthetic_lesson())) == 1
+    no_example = HEI_MAHI + "## Explanation\nSolve $2x = 6$.\n" + "word " * 1000 + "\n" + practice_sections()
     assert any("Worked Example" in issue for issue in teaching_depth_issues(no_example))
-    inline_code = "## Explanation\nCall `assert(x > 0)`.\n" + "word " * 1000 + "\n" + practice_sections()
+    inline_code = HEI_MAHI + "## Explanation\nCall `assert(x > 0)`.\n" + "word " * 1000 + "\n" + practice_sections()
     assert any("Worked Example" in issue for issue in teaching_depth_issues(inline_code))
-    output_only = "## Explanation\nCall `assert(x > 0)`.\n### Worked Example 1\n```text\nrun 6 times\n```\n" + "word " * 1000 + "\n" + practice_sections()
+    output_only = (HEI_MAHI + "## Explanation\nCall `assert(x > 0)`.\n### Worked Example 1\n```text\nrun 6 times\n```\n"
+                   "### Worked Example 2\n```text\nrun 5 times\n```\n" + "word " * 1000 + "\n" + practice_sections())
     assert any("fenced block" in issue for issue in teaching_depth_issues(output_only))
     assert not teaching_depth_issues(output_only.replace("```text", "```c\nassert(x > 0);\n```\n```text"))
-    full = "## Explanation\n" + "word " * 1000 + "\n### Worked Example 1: Solving\n$2x = 6$ so $x = 3$.\n" + practice_sections()
+    full = (HEI_MAHI + "## Explanation\n" + "word " * 1000 + "\n### Worked Example 1: Solving\n$2x = 6$ so $x = 3$.\n"
+            "### Worked Example 2: Negatives\n$-2x = 6$ so $x = -3$.\n" + practice_sections())
     assert not teaching_depth_issues(full)
+    # One worked example is not enough for a lesson with methods; a missing Hei Mahi is asked for.
+    one = full.replace("### Worked Example 2: Negatives", "Also,")
+    assert any("one more" in issue for issue in teaching_depth_issues(one))
+    assert any("Hei Mahi" in issue for issue in teaching_depth_issues(full.replace(HEI_MAHI, "")))
     # Words in the practice sections do not count as teaching.
     assert teaching_depth_issues("## Explanation\nShort.\n### Your Turn 1\n" + "word " * 1000)
+
+
+def test_lesson_recap_gives_the_next_lesson_its_headings_and_summary():
+    from lessons import lesson_recap
+    recap = lesson_recap(HEI_MAHI + "## Factorising\nText.\n### Your Turn 1\nQ.\n## Summary\nFactor pairs add to b.")
+    assert recap.startswith("Sections: Factorising; Summary") and recap.endswith("Factor pairs add to b.")
+    assert "Hei Mahi" not in recap and "Your Turn" not in recap
+
 
 
 def test_depth_is_asked_for_once_and_never_flags_a_short_lesson():
