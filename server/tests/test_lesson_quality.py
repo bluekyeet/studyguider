@@ -111,7 +111,7 @@ def test_thin_or_example_free_teaching_is_asked_to_expand():
     output_only = (HEI_MAHI + "## Explanation\nCall `assert(x > 0)`.\n### Worked Example 1\n```text\nrun 6 times\n```\n"
                    "### Worked Example 2\n```text\nrun 5 times\n```\n" + "word " * 1000 + "\n" + practice_sections())
     assert any("fenced block" in issue for issue in teaching_depth_issues(output_only))
-    assert not teaching_depth_issues(output_only.replace("```text", "```c\nint main(void) { assert(x > 0); }\n```\n```text")
+    assert not teaching_depth_issues(output_only.replace("```text", "```c\nint main(void) { assert(x > 0); }\n```\nIt stops with `Assertion failed: x > 0`.\n```text")
                                      .replace("Explain what frequency measures.", TRACE))
     full = (HEI_MAHI + "## Explanation\n" + "word " * 1000 + "\n### Worked Example 1: Solving\n$2x = 6$ so $x = 3$.\n"
             "### Worked Example 2: Negatives\n$-2x = 6$ so $x = -3$.\n" + practice_sections())
@@ -150,7 +150,7 @@ def test_each_your_turn_has_a_worked_twin():
 
 def test_an_assert_is_shown_in_a_program_that_runs():
     full = (HEI_MAHI + "## Explanation\n" + "word " * 1000 + "\n### Worked Example 1\n```c\nassert(x > 0);\n```\n"
-            "### Worked Example 2\n```c\nint y = 4;\n```\n" + practice_sections().replace("Explain what frequency measures.", TRACE))
+            "It stops with `Assertion failed: x > 0`.\n### Worked Example 2\n```c\nint y = 4;\n```\n" + practice_sections().replace("Explain what frequency measures.", TRACE))
     assert any("complete program" in issue for issue in teaching_depth_issues(full))
     runnable = full.replace("assert(x > 0);", "#include <assert.h>\nint main(void) { int x = 0; assert(x > 0); }")
     assert not teaching_depth_issues(runnable)
@@ -274,6 +274,20 @@ def test_repeated_citations_keep_the_last_in_each_section():
     a, b = "[11111111-2222-3333-4444-555555555555, p. 1]", "(aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee)"
     text = f"## One\nFirst {a}. Second {a}. Third {b}.\n```c\nx = 1; {a}\n```\nLast {a}.\n## Two\nOnly {a}."
     assert collapse_citations(text) == f"## One\nFirst. Second. Third {b}.\n```c\nx = 1; {a}\n```\nLast {a}.\n## Two\nOnly {a}."
+
+
+def test_asserts_show_a_failure_and_named_test_frameworks_are_shown():
+    program = "```cpp\n#include <cassert>\nint main() { assert(1 + 1 == 2); }\n```\n"
+    issues = teaching_depth_issues("## Asserts\nJUnit is used in Java.\n" + program)
+    assert any(i.startswith("Show what a failing assert") for i in issues)
+    assert any(i.startswith("The lesson names JUnit") for i in issues)
+    issues = teaching_depth_issues("## Asserts\n" + program + "It prints `Assertion failed: (1 + 1 == 3)`.\n")
+    assert not any("assert" in i or "names" in i for i in issues)
+
+
+def test_citations_wrapped_in_round_brackets_are_unwrapped():
+    a, c = "[11111111-2222-3333-4444-555555555555, p. 1]", "[99999999-2222-3333-4444-555555555555, p. 2]"
+    assert collapse_citations(f"## One\nFirst ({a}; {c}). Then ({a}).") == f"## One\nFirst {c}. Then {a}."
 
 
 @pytest.mark.parametrize("text, flagged", [

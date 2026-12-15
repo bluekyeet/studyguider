@@ -58,11 +58,14 @@ def strip_contamination(text):
 
 # A source citation: "[uuid, p. 1]", "(uuid, p. 1)" or "[uuid, uuid]".
 _CITATION = re.compile(r"[ \t]?[\[(][0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[^\[\]()\n]*[\])]")
+# Citations wrapped in round brackets: "([uuid, p. 1]; [uuid, p. 1])". The app removes the inner ones and showed "(;)".
+_WRAPPED_CITATIONS = re.compile(r"\(\s*((?:\[[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[^\[\]()\n]*\]\s*[;,]?\s*)+)\)")
 
 
 def collapse_citations(text):
     """Keep only the last of each repeated citation in a section. Writers cite after nearly every sentence whatever the prompt
     says (round 6 had up to 36 per lesson), and raters found the repeats the noisiest part of the lesson."""
+    text = _WRAPPED_CITATIONS.sub(lambda m: " ".join(re.findall(r"\[[^\[\]]*\]", m.group(1))), text)
     parts = re.split(r"(?m)^(?=#{1,4} )", text)
     out = []
     for part in parts:
@@ -238,7 +241,17 @@ def teaching_depth_issues(text):
     if len(languages) > 1:
         issues.append(f"The programs mix {', '.join(sorted(languages))}; write every program in one of them (asserts and unit "
                       "tests exist in each) so a beginner learns one set of syntax.")
-    yours = re.findall(r"(?ims)^#{1,3} your\s+turn[^\n]*$(.*?)(?=^#{1,3} |\Z)", text)[:-1]
+    # Rounds 8 to 17: raters kept asking what a failing assert prints, and for the JUnit the Hei Mahi named but no program used.
+    code = "\n".join(re.findall(r"(?ms)^\s*```[^\n]*\n(.*?)^\s*```", text))
+    if re.search(r"\bassert\w*\s*\(", code) and not re.search(r"(?i)assertion[^\n]*failed|AssertionError|expected:? ?<", text):
+        issues.append("Show what a failing assert or test prints: a worked example breaks the program, runs it and shows the "
+                      "exact failure message, then fixes it and shows it passing.")
+    for framework in ("JUnit", "pytest", "unittest", "Google ?Test", "NUnit", "Jest"):
+        if re.search(rf"\b{framework}\b", text) and not re.search(rf"(?i)\b{framework}\b|@Test\b|TEST\s*\(", code):
+            issues.append(f"The lesson names {framework.replace(' ?', '')} but no program uses it; show a short test written in it "
+                          "or leave it out.")
+            break
+    yours =re.findall(r"(?ims)^#{1,3} your\s+turn[^\n]*$(.*?)(?=^#{1,3} |\Z)", text)[:-1]
     # Round 12's programming Your Turns only asked for explanations, so nobody traced or fixed any code.
     if re.search(r"(?im)^\s*```\s*(?:c|c\+\+|cpp|java|python|javascript|js|csharp)\s*$", teaching) and yours \
             and sum("```" in body for body in yours) * 2 < len(yours):
