@@ -249,6 +249,21 @@ def test_beginner_blockers_are_sent_back_on_the_first_two_reviews_only():
     assert status == "passed" and calls == ["lesson-review", "lesson-revise"] * 2 + ["lesson-review"]
 
 
+def test_untaught_goal_skills_are_sent_back_on_the_first_two_reviews_only():
+    calls = []
+
+    def reply(model, messages, task):
+        calls.append(task)
+        if task == "lesson-review":
+            return '{"pass":true,"issues":[],"untaught":["solving linear equations"]}'
+        issues = json.loads(messages[-1]["content"])["issues"]
+        assert any(issue.endswith("take it out: solving linear equations") for issue in issues)
+        return synthetic_lesson()
+
+    lesson, review, status = review_and_revise(synthetic_lesson(), {}, reply)
+    assert status == "passed" and calls == ["lesson-review", "lesson-revise"] * 2 + ["lesson-review"]
+
+
 def test_doubled_heading_marks_are_tidied():
     assert strip_contamination("### ### Worked Example 1\n## # Summary\n#hashtag") == "### Worked Example 1\n## Summary\n#hashtag"
     assert strip_contamination("Step 2: ___\\n* Check: $x \\neq 1$\n```c\nprintf(\"\\n\");\n```") == \
