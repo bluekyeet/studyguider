@@ -17,7 +17,7 @@ What does frequency measure?
 ### Your Turn 2
 A wave completes ten cycles in five seconds. Calculate its frequency.
 ### Your Turn 3
-What does a frequency of two hertz mean?
+Without looking back, write the key ideas of this lesson.
 """
 
 

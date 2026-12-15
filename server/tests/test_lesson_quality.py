@@ -6,7 +6,8 @@ from lesson_quality import review_and_revise, repeat_issues, collapse_citations,
 
 
 def practice_sections(count=3):
-    return "\n".join(f"### Your Turn {i}\nExplain what frequency measures." for i in range(1, count + 1))
+    return "\n".join(f"### Your Turn {i}\nExplain what frequency measures." for i in range(1, count)) + \
+        f"\n### Your Turn {count}\nWithout looking back, write the key ideas of this lesson."
 
 
 # A programming Your Turn that gives code to trace.
@@ -455,3 +456,16 @@ def test_the_prompts_explanation_chunks_label_is_not_left_as_a_heading():
     assert strip_contamination(lesson) == "## Hei Mahi answers\n1. 4\n### Prerequisite Recaps\nA loop repeats.\n"
     # Prose that mentions the words is kept.
     assert strip_contamination("Read it in explanation chunks.") == "Read it in explanation chunks."
+
+
+def test_doubled_backslashes_in_maths_are_undone_but_not_in_code():
+    escaped = "Simplify $\\\\frac{14a^4}{6a^6}$ and $$3 \\\\times 4 = 12$$.\n```cpp\nstd::cout << \"C:\\\\Users\";\n```"
+    assert strip_contamination(escaped) == "Simplify $\\frac{14a^4}{6a^6}$ and $$3 \\times 4 = 12$$.\n```cpp\nstd::cout << \"C:\\\\Users\";\n```"
+    # A line break before a single letter in an aligned block is LaTeX, not an escape.
+    assert strip_contamination("$a = 1 \\\\ b = 2$") == "$a = 1 \\\\ b = 2$"
+
+
+def test_the_last_your_turn_must_be_free_recall():
+    ending_on_a_question = practice_sections(3).replace("Without looking back, write the key ideas of this lesson.", "Solve $x + 2 = 5$.")
+    assert any("free-recall" in issue for issue in teaching_structure_issues(ending_on_a_question))
+    assert not teaching_structure_issues(practice_sections(4))

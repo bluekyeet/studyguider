@@ -45,7 +45,7 @@ def test_reviewer_outage_preserves_exact_draft_and_can_be_retried(monkeypatch):
              "## Worked example\nEight cycles in twenty seconds means 0.4 cycles per second.\n"
              "### Your Turn 1\nWhat does frequency measure?\n"
              "### Your Turn 2\nA wave completes ten cycles in five seconds. Calculate its frequency.\n"
-             "### Your Turn 3\nWhat does a frequency of two hertz mean?")
+             "### Your Turn 3\nWithout looking back, write the key ideas of this lesson.")
     evidence = {"sources": [{"content": "Frequency is cycles per second."}]}
 
     def offline(*args, **kwargs):

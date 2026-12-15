@@ -54,7 +54,9 @@ def strip_contamination(text):
         elif not any(p.search(line) for p in line_patterns):
             # Round 10's reviser doubled heading marks ("### ### Worked Example 1"), which the app shows as text.
             # Round 11 had a literal "---\n" in the prose; LaTeX commands such as \neq keep their letter after the n.
-            kept.append(re.sub(r"\\n(?![A-Za-z])", "\n", re.sub(r"^(#{1,6})(?: +#{1,6})+ ", r"\1 ", line)))
+            line = re.sub(r"\\n(?![A-Za-z])", "\n", re.sub(r"^(#{1,6})(?: +#{1,6})+ ", r"\1 ", line))
+            # Day 4's rewrite came back JSON-escaped ("$\\frac{14a^4}{6a^6}$"), which KaTeX shows as a line break and "frac".
+            kept.append(re.sub(r"\$[^$\n]+\$", lambda m: re.sub(r"\\\\(?=[A-Za-z]{2,})", r"\\", m.group()), line))
     kept.extend(block or [])    # an unclosed block is kept as written
     return "\n".join(kept).lstrip("\n")
 
@@ -156,6 +158,10 @@ def teaching_structure_issues(text):
             issues.append(f"Name practice heading {number} exactly '### Your Turn {number}', in sequence.")
         if not section["body"]:
             issues.append(f"Your Turn section {number} is empty; include the question in that section.")
+    # Day 4's algebra lesson ended on a rearranging question, and the learner took its Summary for a Your Turn with no box.
+    if len(sections) >= 3 and not re.search(r"(?i)recall|without looking|from memory|key ideas", " ".join(sections[-1]["body"])):
+        issues.append("Make the last Your Turn a free-recall question that asks the learner to write, without looking back, "
+                      "the key ideas of the lesson, placed before the summary, keeping 3 to 5 Your Turns in all.")
     # ponytail: structure only; question meaning and solutions need independent review.
     return issues
 
