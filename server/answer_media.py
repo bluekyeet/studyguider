@@ -290,6 +290,14 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
                  + " If that is a real error or gap in the learner's answer, the answer is not correct: rewrite the feedback starting "
                  "with partly correct or incorrect. If it is not, rewrite it with Nothing is missing or wrong."}],
                 "lesson-answer-check", image) or reply
+        # Round 22's marker called "196 - 4(3)(5) = 136" for c = -5 correct, writing "196 + 60 = 136" in its own feedback.
+        slips = [f"{p['claim']} is false: it comes to {p['computed']:g}." for p in mathcheck.arithmetic_problems(reply)]
+        if called_correct(reply) and slips:
+            reply = model_mark(model_reply, model_reply_vision, "education", messages + [
+                {"role": "assistant", "content": reply},
+                {"role": "user", "content": "Your feedback begins Correct, but its own arithmetic is wrong: " + " ".join(slips[:3])
+                 + " Recompute each step of the learner's working, including the sign of every substituted value, and rewrite "
+                 "the feedback with the verdict that follows."}], "lesson-answer-check", image) or reply
         # Round 21's marker called a correct 20.8 m Incorrect, worked it out again in the feedback ("Wait, let's re-evaluate
         # ... this answer is Correct") and kept the header; another called a correct 6r^2/5 wrong for an L = 2W it never wrote.
         doubt = draft_feedback(reply)

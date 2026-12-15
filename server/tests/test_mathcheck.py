@@ -300,3 +300,11 @@ def test_a_numbered_label_before_a_chain_is_not_a_value():
     assert arithmetic_problems("// Base freight = 10 * 3 = 30; Surcharge for region 1 = 30 + 10 = 40") == []
     assert arithmetic_problems("Surcharge for region 1 = 30 + 10 = 45")
     assert arithmetic_problems("The total is 41 = 30 + 10.")
+
+
+def test_a_number_against_a_bracket_multiplies_it():
+    # Round 22's differentiation answer "f(-2) = 2(-8) - 24(-2) + 7 = -57" went unchecked.
+    assert arithmetic_problems("f(-2) = 2(-8) - 24(-2) + 7 = -57")
+    assert arithmetic_problems("f(-2) = 2(-8) - 24(-2) + 7 = 39") == []
+    assert arithmetic_problems("196 - 4(3)(5) = 196 - 60 = 136") == []
+    assert arithmetic_problems("f(2) = 9") == []

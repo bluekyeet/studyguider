@@ -81,6 +81,8 @@ def plain(text):
     text = _THOUSANDS.sub(lambda m: m.group(0).replace(",", ""), text)
     # "3 x 4" written for 3 times 4, within one line: "12x$$" then "$$4 \times 2 = 8$$" is not 12 * 4 * 2 = 8.
     text = re.sub(r"(?<=\d)[ \t]*x[ \t]*(?=\d)", " * ", text)
+    # Round 22's "2(-8) - 24(-2) + 7 = -57" went unchecked: a number or bracket against an opening bracket multiplies it.
+    text = re.sub(r"(?<=[\d)])(?=\()", "*", text)
     return text
 
 

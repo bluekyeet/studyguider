@@ -242,3 +242,15 @@ def test_feedback_that_reworks_its_verdict_or_faults_an_answer_unchecked_is_aske
     feedback = api.post("/lessons/1/check", json={"question": "Differentiate $f(x) = x^4 - 8x^2 + 5$.",
                                                   "answer": "f'(x) = 4x^3 - 8x"}).json()["feedback"]
     assert feedback.startswith("**Partly correct.** Checking your working found an error")
+
+
+def test_correct_feedback_with_false_arithmetic_of_its_own_is_asked_again():
+    # Round 22's marker called "196 - 4(3)(5) = 136" for c = -5 correct, writing "196 + 60 = 136" in its own feedback.
+    asks = []
+    replies = iter(["**Correct.** The discriminant is $196 + 60 = 136$.", "**Partly correct.** With $c = -5$ it is $196 + 60 = 256$.",
+                    "**Partly correct.** With $c = -5$, $-4ac = +60$, so it is $256$."])
+    api = client(Images(), model_reply=lambda model, messages, task: asks.append(messages) or next(replies))
+    feedback = api.post("/lessons/1/check", json={"question": "Find the discriminant of $3x^2 - 14x - 5 = 0$.",
+                                                  "answer": "196 - 4(3)(5) = 196 - 60 = 136"}).json()["feedback"]
+    assert len(asks) == 3 and "136 is false: it comes to 256" in asks[1][-1]["content"]
+    assert feedback.startswith("**Partly correct.**")

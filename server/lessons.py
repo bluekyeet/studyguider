@@ -611,7 +611,10 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
                        "Turn when it is a skill or a method rather than a term. When a question is about an earlier lesson's "
                        "own problem, answer it about that problem in the explanation, but give its worked example and Your "
                        "Turn a new case, not that problem again with other numbers. Label what the sources do not cover as "
-                       "general knowledge.")
+                       # Round 22's learners asked about a negative c and the top of a loop and no later lesson taught
+                       # either, while asks an earlier lesson had answered were taught again.
+                       "general knowledge. Teach the newest lesson's questions first and name each one where you teach it; "
+                       "do not explain again a question an earlier lesson already answered.")
         from lesson_quality import lesson_problems, _cases
         used = sorted(set().union(*(lesson_problems(r[0]) for r in shown))) if shown and not from_beginning else []
         cases = list(dict.fromkeys(p for r in shown for _, _, p in _cases(r[0]))) if shown and not from_beginning else []
