@@ -25,7 +25,8 @@ MAX_MODEL_TEXT = 100000
 STRUCTURE = ("Structure the lesson in this order. "
     "1) Learning goal, tied to the outcomes or standards in learning_topic.outcomes, in plain words; teach everything it promises, or promise only what the lesson teaches. "
     "2) A do-now starter headed exactly '## Hei Mahi': three to five quick, simple numbered questions the learner does straight "
-    "away, each answerable in a word, a number or one line. Mix two or three on what previous_lesson taught (or, in a first "
+    "away, each answerable in a word, a number or one line. Mix two or three on what previous_lesson taught, asked with new numbers "
+    "or a new case rather than a question or problem an earlier lesson already asked (or, in a first "
     "lesson, the prerequisite skills) with one or two on today's ideas that the learner may or may not know yet and that this lesson goes on to teach; say it is fine "
     "not to know those. Never ask about the curriculum, standard numbers or assessment terms. No answers under the questions. "
     "3) Straight after it, a section headed exactly '## Hei Mahi answers' giving each answer followed by a one-line reason in plain "
@@ -541,13 +542,15 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
             system += (" Every passage of the course material has already been taught in earlier lessons, so these sources "
                        "are ones the learner has met before: consolidate and extend them rather than starting the topic again.")
         if previous and not from_beginning:
-            system += (" The learner has already been taught previous_lesson and completed_lessons: do not teach their ideas "
-                       "again from the start. Recap them in a few lines, then spend the lesson on what is new to the learner. "
+            system += (" The learner has already been taught previous_lesson, earlier_lessons and completed_lessons: do not teach their ideas "
+                       "again from the start. Recap them in at most three short bullet points, with no worked example or Your Turn "
+                       "on them alone, then spend the lesson on what is new to the learner: every worked example and Your Turn needs "
+                       "a skill, step or case that no earlier lesson worked. "
                        "Where the sources cover something an earlier lesson already taught, go beyond it with harder cases, "
                        "new contexts and assessment-style application, and with what learner_answers show the learner got "
                        "wrong or found hard or said they did not understand, so each lesson moves the learner forward. Never "
-                       "reuse a problem from previous_lesson or learner_answers, or any in problems_already_used; give "
-                       "fresh numbers and situations.")
+                       "reuse a problem from previous_lesson or learner_answers, or any in problems_already_used, and never "
+                       "set a program from them again with new names or numbers; give fresh numbers, situations and bugs.")
         from lesson_quality import lesson_problems
         used = sorted(set().union(*(lesson_problems(r[0]) for r in shown))) if shown and not from_beginning else []
         report("writing", "Writing the lesson")
@@ -556,6 +559,8 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
             {"role": "user", "content": json.dumps({"query": query, "evidence": evidence,
                  "review_focus": review_focus, "completed_lessons": [r[0] for r in completed],
                  "previous_lesson": lesson_recap(previous[0]) if previous else None, "problems_already_used": used[:40],
+                 # Round 19's day 3 and 4 lessons saw only day 2's recap, so they taught day 1 again.
+                 "earlier_lessons": [lesson_recap(r[0], 1200) for r in shown[1:]] if previous and not from_beginning else [],
                  "learner_strengths": [{"concept": r[0], "correct_answers": r[1]} for r in strengths],
                 "learner_answers": [{"question": r[0][:2000], "answer": r[1][:4000], "feedback": r[2][:4000]} for r in answers], "teaching_style": style,
                 "learning_topic": {"goal": brief["goal"], "lessons_completed": done, "this_is_stage": stage, "phase": brief["phase"],

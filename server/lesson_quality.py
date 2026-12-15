@@ -289,13 +289,54 @@ def practice_issues(text):
     # Round 19's reviser, asked for a worked example before a Your Turn, put "**Worked Example for Your Turn 2:**" inside it.
     inside = [n for n, body in enumerate(re.findall(r"(?ims)^#{1,3} your\s+turn[^\n]*$(.*?)(?=^#{1,3} |\Z)", text), 1)
               if re.search(r"(?im)^\W*worked example", body)]
+    # Round 19's programming Your Turn 2 was Worked Example 3's calculateArea(-2, 5) again: the maths check missed code.
+    programs = _programs("\n".join(re.findall(r"(?ims)^#{2,4} +worked example[^\n]*$(.*?)(?=^#{1,4} |\Z)", teaching)))
+    twin = next((n for n, body in enumerate(yours, 1) for code in _programs(body)
+                 if any(_alike(code, shown, 0.9) for shown in programs)), None)
+    issues += [f"Your Turn {twin}'s program is a worked example's program again; set a different program, bug or input "
+               f"for the learner to work on."] if twin else []
     return issues + [f"Your Turn {n} contains a worked example; move it into the teaching under its own '### Worked Example' "
                      f"heading before Your Turn 1, and leave the Your Turn as the question alone." for n in inside[:2]]
 
 
+_CODE_WORDS = {"int", "double", "float", "char", "bool", "void", "string", "auto", "const", "return", "for", "while", "do",
+               "if", "else", "switch", "case", "break", "continue", "true", "false", "class", "public", "private", "static",
+               "new", "def", "in", "range", "print", "cout", "cin", "endl", "std", "include", "assert", "using", "namespace",
+               "and", "or", "not", "None", "True", "False", "import", "System", "out", "println", "len", "main"}
+
+
+def _programs(text):
+    """The fenced programs in some lesson text, as token lists without comments; printed output blocks are left out."""
+    blocks = re.findall(r"(?ms)^\s*```[ \t]*([\w+#-]*)[^\n]*\n(.*?)^\s*```", text)
+    tokens = [re.findall(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|\w+|[^\w\s]',
+                         re.sub(r"/\*.*?\*/|//[^\n]*|^\s*#(?!\s*include)[^\n]*", "", code, flags=re.S | re.M))
+              for lang, code in blocks if lang.lower() not in ("text", "output", "console", "plaintext", "txt", "shell", "bash")]
+    # A few lines are too short to tell one program from another.
+    return [t for t in tokens if len(t) >= 20]
+
+
+def _alike(a, b, ratio, anonymous=False):
+    """Whether two programs are the same, or with anonymous set, the same shape under other names, numbers and text."""
+    if anonymous:
+        shape = lambda t: ["0" if re.match(r"\d", w) else "s" if w[0] in "\"'" else
+                           w if w in _CODE_WORDS or not re.match(r"\w", w) else "v" for w in t]
+        a, b = shape(a), shape(b)
+    from difflib import SequenceMatcher
+    return SequenceMatcher(None, a, b, autojunk=False).ratio() >= ratio
+
+
+def _hei_mahi_questions(text):
+    """The numbered questions of a lesson's Hei Mahi, as lower-case words and numbers."""
+    section = re.search(r"(?ims)^#{1,3} +hei mahi\s*$(.*?)(?=^#{1,3} |\Z)", text)
+    lines = re.findall(r"(?m)^\s*\d+[.)]\s+(.+)$", section[1]) if section else []
+    words = (" ".join(re.findall(r"[a-z]+|\d+", line.lower())) for line in lines)
+    return [w for w in words if len(w.split()) >= 4]
+
+
 def lesson_problems(text):
     """The maths with at least two numbers in a lesson's worked examples and Your Turns, without spaces: its problems."""
-    parts = re.findall(r"(?ims)^#{2,4} +(?:worked example|your\s+turn)[^\n]*$(.*?)(?=^#{1,4} |\Z)", text)
+    # Round 19's Hei Mahi asked earlier days' problems word for word, so it is checked too.
+    parts = re.findall(r"(?ims)^#{2,4} +(?:worked example|your\s+turn|hei mahi)[^\n]*$(.*?)(?=^#{1,4} |\Z)", text)
     # Line by line, so one stray dollar sign cannot pair the rest of the lesson up wrongly. Steps such as $x + 2 = 0$
     # or $2 \times 5 = 10$ come up in any lesson, and so do formulae such as $E = \frac{1}{2}mv^2$ and lists of
     # values such as $t = 0, 1, 2, 3$, so only maths with a variable, some length and a number above 2 counts.
@@ -317,9 +358,22 @@ def repeat_issues(text, earlier=()):
     # The repeats come first, or a long list cut short can leave out the very problem the reviser has to replace.
     repeated = sorted(lesson_problems(text) & seen)
     avoid = ", ".join(f"${p}$" for p in (repeated + sorted(seen - set(repeated)))[:30])
-    return [f"${p}${where(p)} was already worked or set in an earlier lesson; replace it with a fresh problem the learner "
-            f"has not met, choosing new numbers yourself rather than a common textbook example. Earlier lessons already "
-            f"used {avoid}." for p in repeated[:3]]
+    issues = [f"${p}${where(p)} was already worked or set in an earlier lesson; replace it with a fresh problem the learner "
+              f"has not met, choosing new numbers yourself rather than a common textbook example. Earlier lessons already "
+              f"used {avoid}." for p in repeated[:3]]
+    # Round 19 set the same off-by-one loop on programming days 1, 3 and 4, each time under new names and numbers.
+    old_code = [code for lesson in earlier for code in _programs(lesson)]
+    for heading, body in sections:
+        if re.match(r"(?i)worked example|your\s+turn|hei mahi", heading.strip()) and any(
+                _alike(code, old, 0.9, anonymous=True) for code in _programs(body) for old in old_code):
+            issues.append(f"The program in {heading.strip()} is an earlier lesson's program again under new names or "
+                          f"numbers; replace it with a new program, bug or task the learner has not met.")
+    # Round 19's day 4 Hei Mahi asked day 2's "What is debug code?" word for word.
+    old_questions = [q for lesson in earlier for q in _hei_mahi_questions(lesson)]
+    asked = [q for q in _hei_mahi_questions(text) if any(_alike(q.split(), old.split(), 0.9) for old in old_questions)]
+    issues += [f"Hei Mahi question \"{q}\" was asked in an earlier lesson; ask about the idea in a new way or on a new "
+               f"case." for q in asked[:2]]
+    return issues
 
 
 def formula_issues(text):

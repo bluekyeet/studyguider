@@ -171,6 +171,19 @@ def test_programming_examples_show_code_and_lessons_skip_marking_vocabulary():
     assert any("'intermediate depth'" in issue for issue in teaching_depth_issues(depth))
 
 
+def test_a_program_from_an_earlier_lesson_or_the_worked_example_is_sent_back():
+    loop = "```cpp\n#include <iostream>\nint main() {\n    int count = {n};\n    for (int i = 0; i <= count; i++) {\n        std::cout << \"run \" << i << \"\\n\";\n    }\n}\n```\n"
+    test = "```cpp\n#include <cassert>\nint add(int a, int b) { return a + b; }\nint main() {\n    assert(add(2, 3) == 5);\n    return 0;\n}\n```\n"
+    today = (HEI_MAHI + "## Explanation\nLoops.\n### Worked Example 1\n" + test + "### Your Turn 1\nFix this loop:\n"
+             + loop.replace("{n}", "4").replace("count", "limit") + "### Your Turn 2\nWithout looking back, write the key ideas.\n")
+    yesterday = "### Your Turn 1\nFix this loop:\n" + loop.replace("{n}", "3") + "```text\nrun 0\n```\n"
+    assert any(i.startswith("The program in Your Turn 1 is an earlier lesson's") for i in repeat_issues(today, [yesterday]))
+    assert [i[:42] for i in repeat_issues(today, [test])] == ["The program in Worked Example 1 is an earl"]
+    assert not any("program" in i for i in practice_issues(today))
+    copied = today.replace("### Your Turn 2\n", "### Your Turn 2\n" + test + "### Your Turn 3\n", 1)
+    assert any(i.startswith("Your Turn 2's program is a worked example's") for i in practice_issues(copied))
+
+
 def test_outputs_match_code_and_your_turns_do_not_copy_examples():
     full = (HEI_MAHI + "## Explanation\n" + "word " * 1000 + "\n### Worked Example 1\nSolve $2x^2 - 7x + 3 = 0$ using $v = u + at$.\n"
             "### Worked Example 2\nSolve $x + 4 = 9$.\n" + practice_sections(3))
@@ -189,6 +202,12 @@ def test_outputs_match_code_and_your_turns_do_not_copy_examples():
     assert any("$2x^2-7x+3=0$ in Worked Example 1 was" in issue for issue in repeat_issues(full, [yesterday]))
     assert not repeat_issues(full, ["### Worked Example 1\nSolve $x^2 + 9x + 20 = 0$ using $v = u + at$.\n"])
     assert not repeat_issues(full)
+    # The Hei Mahi is checked too.
+    hei = full.replace("What is 3 times 4?", "Solve $y^2 - 5y + 6 = 0$.")
+    assert any("$y^2-5y+6=0$ in Hei Mahi was" in issue for issue in repeat_issues(hei, ["### Your Turn 2\nSolve $y^2 - 5y + 6 = 0$.\n"]))
+    asked = full.replace("What is 3 times 4?", "What is debug code used for?")
+    assert any('"what is debug code used for"' in issue for issue in repeat_issues(asked, [asked]))
+    assert not any("Hei Mahi question" in issue for issue in repeat_issues(asked, [asked.replace("debug code", "a unit test")]))
     assumed = full.replace("## Explanation\n", "## Explanation\nThis lesson assumes you already know loops.\n")
     assert any("builds on" in issue for issue in teaching_depth_issues(assumed))
     headings = "This lesson builds on Sections: Worked Example 1: Loops, recapped below.\n" + full
