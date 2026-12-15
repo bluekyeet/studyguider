@@ -496,7 +496,7 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
             answers = db.execute("""SELECT a.question, a.answer, a.feedback FROM lesson_answers a
                 JOIN lessons l ON l.id = a.lesson_id WHERE l.topic_id = %s
                 ORDER BY a.updated_at DESC LIMIT 20""", (topic_id,)).fetchall()
-            asked = db.execute("""SELECT q.question FROM lesson_questions q JOIN lessons l ON l.id = q.lesson_id
+            asked = db.execute("""SELECT q.question, q.lesson_id FROM lesson_questions q JOIN lessons l ON l.id = q.lesson_id
                 WHERE l.topic_id = %s ORDER BY q.asked_at DESC, q.id DESC LIMIT 12""", (topic_id,)).fetchall()
         review_focus = [{"question": row[0][:1000], "concept": row[1], "predicted_recall": row[2],
                          "due_date": str(row[3])} for row in review_rows]
@@ -611,7 +611,10 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
         if not isinstance(lesson, str) or not lesson.strip() or len(lesson) > MAX_MODEL_TEXT:
             raise HTTPException(502, "Model returned an invalid or oversized lesson")
         from lesson_quality import review_and_revise
-        lesson, review, review_status = review_and_revise(lesson, evidence, model_reply, report, [r[0] for r in shown], beyond)
+        # Round 20's day 4 mechanics left both of day 3's asks unanswered and restated the top-of-loop force wrongly, and
+        # the reviewer, never shown them, passed it. It checks the newest lesson's asks, which no later lesson has met.
+        latest = [r[0] for r in asked if r[1] == asked[0][1]] if asked else []
+        lesson, review, review_status = review_and_revise(lesson, evidence, model_reply, report, [r[0] for r in shown], beyond, latest)
         report("saving", "Saving")
         with connect() as db:
             if body._schedule_run is not None:

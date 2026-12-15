@@ -531,6 +531,25 @@ def test_the_rewrite_is_told_every_problem_earlier_lessons_used(monkeypatch):
                for issue in sent[0]["issues"])
 
 
+def test_a_lesson_that_leaves_the_learners_question_unanswered_is_sent_back(monkeypatch):
+    import lesson_quality
+    monkeypatch.setattr(lesson_quality, "formula_issues", lambda text: [])
+    sent = []
+
+    def reply(model, messages, task):
+        if task == "lesson-review":
+            assert "unanswered" in messages[0]["content"]
+            unanswered = [] if sent else ["Which normal force formula is right at the top of a loop?"]
+            return json.dumps({"pass": True, "issues": [], "unanswered": unanswered})
+        sent.append(json.loads(messages[-1]["content"]))
+        return synthetic_lesson()
+
+    question = "Which normal force formula is right at the top of a loop?"
+    lesson, review, status = review_and_revise(synthetic_lesson(), {}, reply, questions=[question])
+    assert status == "passed" and sent[0]["learner_questions"] == [question]
+    assert any("does not answer it" in issue and "top of a loop" in issue for issue in sent[0]["issues"])
+
+
 def test_the_reviewer_checks_a_heading_against_its_section(monkeypatch):
     import lesson_quality
     monkeypatch.setattr(lesson_quality, "formula_issues", lambda text: [])

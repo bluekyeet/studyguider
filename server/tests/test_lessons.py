@@ -77,7 +77,7 @@ class Database:
                 self.saved_answer = (params[3], params[4], params[0], params[1], params[2])
                 self.result = (self.answer_revision,)
         elif "FROM lesson_questions" in sql:
-            self.result = [(q,) for _, q in reversed(getattr(self, "questions", []))]
+            self.result = [(q, lid) for lid, q in reversed(getattr(self, "questions", []))]
         elif "FROM lesson_answers" in sql:
             a = getattr(self, "saved_answer", None)
             self.result = [(a[1], a[2], a[3], a[4], "2026-11-01", self.answer_revision)] if a and a[0] == params[0] else []
@@ -339,6 +339,9 @@ def test_what_the_learner_asked_reaches_the_next_lesson():
     client.post("/topics/1/lessons", json={"query": "next"})
     assert json.loads(writing()[1]["content"])["learner_questions"] == ["What does core dumped mean?"]
     assert "learner_questions are what the learner asked" in writing()[0]["content"]
+    # The reviewer checks the lesson answers them.
+    review = next(m for m in reversed(calls) if m[0]["content"].startswith("You are an independent lesson reviewer"))
+    assert json.loads(review[1]["content"])["learner_questions"] == ["What does core dumped mean?"]
 
 
 def test_generation_cannot_promote_missing_practice_despite_reviewer_approval():
