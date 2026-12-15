@@ -337,6 +337,8 @@ def test_citations_wrapped_in_round_brackets_are_unwrapped():
     ("Wait for the kettle to boil. Correction: the wrong answer was 3.", False),
     ("*(Note: A negative time does not make sense here. Let us re-examine the equations.)*\n**Corrected Step 3:**", True),
     ("Check by substituting back in: let's check x = 3.", False),
+    ("Wait, let us recheck the step carefully.", True),
+    ("Let us rewrite this worked example cleanly with $0, 6, 8, 6, 0$.", True),
 ])
 def test_second_thoughts_left_in_the_text_are_flagged(text, flagged):
     assert bool(draft_text_issues(text)) is flagged
@@ -456,6 +458,13 @@ def test_git_boilerplate_inside_a_lesson_is_caught_and_removed():
     assert not contamination_issues("Skipped steps lose marks. Check the status of the reaction.")
     fenced = "```text\ngit status\n```"
     assert strip_contamination(fenced) == fenced
+
+
+def test_a_prompt_line_copied_into_the_lesson_is_removed():
+    leaked = ("1) Learning goal, tied to the outcomes or standards in learning_topic.outcomes, in plain words; teach everything "
+              "it promises.\n\nThe learning goal of this lesson is to find a parabola's vertex.")
+    assert strip_contamination(leaked) == "The learning goal of this lesson is to find a parabola's vertex."
+    assert not contamination_issues("Learning outcomes: the learner's answers show the earlier lesson's method.")
 
 
 def test_harness_note_set_as_code_is_caught_and_removed():

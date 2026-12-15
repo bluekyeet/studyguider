@@ -20,6 +20,9 @@ _CONTAMINATION = (
     r"(?im)^\s*[`*_ ]*git (?:status|diff|log|add|commit|push|pull|checkout|branch|init|clone)\b",
     r"(?im)^\s*(?://|#)\s*(?:minimalist core|skipped:)",
     r"(?i)\blazier alternative\s*:",
+    # The prompt's own lines: round 20's graphs lesson opened "1) Learning goal, tied to the outcomes or standards in
+    # learning_topic.outcomes, in plain words; ...".
+    r"\blearning_topic\.outcomes\b|\b(?:cases_already_worked|problems_already_used|earlier_lessons|learner_answers|completed_lessons|review_focus)\b",
 )
 
 
@@ -87,10 +90,12 @@ def collapse_citations(text):
 
 
 # Second thoughts left in the text: "vertex at (0,3)—wait, let's be precise: ...".
-_DRAFT_TEXT = re.compile(r"(?i)\bwait,? (?:let(?:'|’)?s|let me|that(?:'|’)?s|no\b|actually)|\blet me (?:re-?check|recalculate|correct)\b|"
+_DRAFT_TEXT = re.compile(r"(?i)\bwait,? (?:let(?:'|’)?s|let us|let me|that(?:'|’)?s|no\b|actually)|\blet me (?:re-?check|recalculate|correct)\b|"
                          r"\bactually,? (?:that(?:'|’)?s|no\b)|\boops\b|"
-                         # Round 20's graphs worked example found a negative time, then "Let us re-examine ... Corrected Step 3".
-                         r"\b(?:let(?:'|’)?s|let us) re-?(?:examine|do)\b|\bcorrected step\b")
+                         # Round 20's graphs worked examples found a negative time, then "Let us re-examine ... Corrected Step 3";
+                         # another's table was not quadratic: "Let us re-verify ... Let us rewrite this worked example cleanly".
+                         r"\b(?:let(?:'|’)?s|let us|let me) re-?(?:examine|do|check|verify|write|calculate|consider)\b|"
+                         r"\bcorrected step\b")
 
 
 _GRADE = r"(?:Not Achieved|Achieved|Merit|Excellence)"
