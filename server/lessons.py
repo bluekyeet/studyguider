@@ -599,8 +599,10 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
             system += (" learner_questions are what the learner asked the tutor while studying the earlier lessons, newest "
                        "first. Teach each one the earlier lessons did not already answer and that fits this topic, as part of "
                        "this lesson where it builds on the same skills: explain it, and give it a worked example and a Your "
-                       "Turn when it is a skill or a method rather than a term. Label what the sources do not cover as general "
-                       "knowledge.")
+                       "Turn when it is a skill or a method rather than a term. When a question is about an earlier lesson's "
+                       "own problem, answer it about that problem in the explanation, but give its worked example and Your "
+                       "Turn a new case, not that problem again with other numbers. Label what the sources do not cover as "
+                       "general knowledge.")
         from lesson_quality import lesson_problems, _cases
         used = sorted(set().union(*(lesson_problems(r[0]) for r in shown))) if shown and not from_beginning else []
         cases = list(dict.fromkeys(p for r in shown for _, _, p in _cases(r[0]))) if shown and not from_beginning else []

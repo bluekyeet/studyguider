@@ -347,6 +347,8 @@ def test_what_the_learner_asked_reaches_the_next_lesson():
     client.post("/topics/1/lessons", json={"query": "next"})
     assert json.loads(writing()[1]["content"])["learner_questions"] == ["What does core dumped mean?"]
     assert "learner_questions are what the learner asked" in writing()[0]["content"]
+    # Round 20's day 4 l2algebra answered asks about day 3's Your Turns by setting those equations again.
+    assert "not that problem again with other numbers" in writing()[0]["content"]
     # The reviewer checks the lesson answers them.
     review = next(m for m in reversed(calls) if m[0]["content"].startswith("You are an independent lesson reviewer"))
     assert json.loads(review[1]["content"])["learner_questions"] == ["What does core dumped mean?"]
