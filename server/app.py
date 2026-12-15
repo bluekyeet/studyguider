@@ -1098,10 +1098,20 @@ def next_teaching_sources(topic_id: int, limit: int = 5):
         material = [row for row in material if row[1] not in standards] or material
         # Lessons written before in-order teaching carry no ordinal, so they do not move the starting point. A flagged
         # lesson the learner finished was taught all the same; round 20's day 4 taught day 3's passages again.
-        taught = {(row[0], row[1], row[2]) for row in db.execute("""SELECT s->>'resource_id', (s->>'page')::int, (s->>'ordinal')::int
+        taught_rows = db.execute("""SELECT s->>'resource_id', (s->>'page')::int, (s->>'ordinal')::int
             FROM lessons l CROSS JOIN LATERAL jsonb_array_elements(l.sources) s
             WHERE l.topic_id = %s AND (l.review_status IN ('passed', 'completed') OR l.completed_at IS NOT NULL)
-              AND s ? 'ordinal'""", (topic_id,)).fetchall()}
+              AND s ? 'ordinal' ORDER BY l.created_at, l.id""", (topic_id,)).fetchall()
+        taught = {tuple(row) for row in taught_rows}
+        # Several copies of one file are the same material: round 20's algebra had three versions of its study notes, so
+        # day 3 taught day 2's notes again from the next copy. Only one is taught: the one lessons last drew on, else the fullest.
+        copies = {}
+        for row in material:
+            copies.setdefault(row[2], {}).setdefault(str(row[1]), 0)
+            copies[row[2]][str(row[1])] += 1
+        last = {row[0]: i for i, row in enumerate(taught_rows)}
+        keep = {max(ids, key=lambda r: (last.get(r, -1), ids[r], r)) for ids in copies.values()}
+        material = [row for row in material if str(row[1]) in keep]
         material.sort(key=lambda row: (_natural_key(row[2]), str(row[1]), row[3], row[4]))
         reached = max((i + 1 for i, row in enumerate(material) if (str(row[1]), row[3], row[4]) in taught), default=0)
         chosen = []

@@ -550,8 +550,11 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
                 system += (" These passages are the very start of the material: this is the first lesson, so assume no "
                            "prior knowledge of the topic and begin with its opening ideas and vocabulary.")
         if all_taught:
+            # Round 20's programming material ran out after day 1, and day 4 traced day 1's loops again.
             system += (" Every passage of the course material has already been taught in earlier lessons, so these sources "
-                       "are ones the learner has met before: consolidate and extend them rather than starting the topic again.")
+                       "are ones the learner has met before. Do not work their examples again: teach the next skills the "
+                       "learning_topic needs that no earlier lesson reached, building on the sources and labelled as general "
+                       "knowledge where they go beyond them, with programs and problems no earlier lesson used.")
         if previous and not from_beginning:
             system += (" The learner has already been taught previous_lesson, earlier_lessons and completed_lessons: do not teach their ideas "
                        "again from the start. Recap them in at most three short bullet points, with no worked example or Your Turn "

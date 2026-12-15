@@ -492,3 +492,24 @@ def test_a_standards_own_document_is_not_taught_page_by_page():
     assert not is_standard_document("# Graphs ## 1. Introduction (Achieved) To meet the criteria for Achieved under "
                                     "AS91028, you must make links between tables, equations and graphs. Credits 4.")
     assert not is_standard_document(None)
+
+
+def test_one_copy_of_a_file_uploaded_several_times_is_taught(monkeypatch):
+    import app
+    # Three versions of the same notes; the learner was last taught from copy b, up to its passage 2.
+    material = [(i, rid, "Study notes - Algebra.md", 1, n) for i, (rid, n) in enumerate(
+        [("a", 1), ("a", 2), ("b", 1), ("b", 2), ("b", 3), ("c", 1), ("c", 2), ("c", 3), ("c", 4)])]
+    taught = [("a", 1, 1), ("a", 1, 2), ("b", 1, 1), ("b", 1, 2)]
+
+    class Db:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def execute(self, sql, params=None):
+            rows = (material if "r.category NOT IN" in sql else [] if "DISTINCT ON" in sql else taught if "jsonb_array_elements" in sql
+                    else [(i, f"passage {i}", None) for i in params[0]])
+            return type("R", (), {"fetchall": lambda self: rows})()
+    monkeypatch.setattr(app, "connect", lambda: Db())
+    assert [(s["resource_id"], s["ordinal"]) for s in app.next_teaching_sources(1)] == [("b", 3)]
+    # Nothing taught yet: the fullest copy is taught from its start.
+    taught.clear()
+    assert [(s["resource_id"], s["ordinal"]) for s in app.next_teaching_sources(1)] == [("c", 1), ("c", 2), ("c", 3), ("c", 4)]
