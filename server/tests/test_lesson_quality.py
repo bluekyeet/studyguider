@@ -151,6 +151,20 @@ def test_each_your_turn_has_a_worked_twin():
     assert not teaching_depth_issues(full.replace("### Your Turn 1", "### Worked Example 3\n$x = 5$.\n### Your Turn 1"))
 
 
+def test_a_worked_example_repeated_or_left_unsolved_is_sent_back():
+    full = (HEI_MAHI + "## Explanation\n" + "word " * 1000 + "\n### Worked Example 1: Ball\n$h = -5t^2 + 20t$ peaks at 20 m.\n"
+            "### Worked Example 2: Stone\nFor $h = -5t^2 + 20t$, solve for $t$ when $h = 0$.\nFinal answer: $t = 4$ s.\n"
+            + practice_sections())
+    assert any("works $h=-5t^2+20t$ again" in issue for issue in teaching_depth_issues(full))
+    fresh = full.replace("For $h = -5t^2 + 20t$", "For $h = -5t^2 + 30t$")
+    assert not teaching_depth_issues(fresh)
+    # Round 20 found k and never reached x.
+    assert any("solve for $t$" in issue for issue in teaching_depth_issues(fresh.replace("$t = 4$ s", "it simplifies when $k = 3$")))
+    # A step that says "solve for" is working, not the question, and a step two examples share is not a repeat.
+    stepped = full.replace("peaks at 20 m.", "peaks at 20 m.\nStep 1: Solve for $t$ in $h = -5t^2 + 30t$.\nFinal answer: 45 m.")
+    assert not teaching_depth_issues(stepped.replace("For $h = -5t^2 + 20t$", "For $h = -5t^2 + 30t$"))
+
+
 def test_an_assert_is_shown_in_a_program_that_runs():
     full = (HEI_MAHI + "## Explanation\n" + "word " * 1000 + "\n### Worked Example 1\n```c\nassert(x > 0);\n```\n"
             "It stops with `Assertion failed: x > 0`.\n### Worked Example 2\n```c\nint y = 4;\n```\n" + practice_sections().replace("Explain what frequency measures.", TRACE))
@@ -184,6 +198,10 @@ def test_a_program_from_an_earlier_lesson_or_the_worked_example_is_sent_back():
     assert not any("program" in i for i in practice_issues(today))
     copied = today.replace("### Your Turn 2\n", "### Your Turn 2\n" + test + "### Your Turn 3\n", 1)
     assert any(i.startswith("Your Turn 2's program is a worked example's") for i in practice_issues(copied))
+    # Round 20: every copy is named, and so is one asked for in words by the worked example's call.
+    both = copied.replace("### Your Turn 1\nFix this loop:\n", "### Your Turn 1\nWrite `add`, then call `add(2, 3)` in main.\n", 1)
+    assert sum(i.endswith("for the learner to work on.") for i in practice_issues(both)) == 2
+    assert not any("program" in i for i in practice_issues(both.replace("`add(2, 3)`", "`add(7, 1)`").replace(test, "Explain it.\n")))
 
 
 def test_outputs_match_code_and_your_turns_do_not_copy_examples():

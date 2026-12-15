@@ -226,6 +226,25 @@ def teaching_depth_issues(text):
                       "written): the same method on different values, with the same kind of harder case the question asks for, "
                       "each under a '### Worked Example N: <skill>' heading with the others, before Common mistakes, never "
                       "titled for a Your Turn.")
+    worked = re.findall(r"(?ims)^#{2,4} +(worked example[^\n]*)$(.*?)(?=^#{1,4} |\Z)", teaching)
+    # Round 20's graphs worked $h = -5t^2 + 20t$ in Worked Examples 2 and 4, the same ball and stone, steps and answer.
+    # Only the question, the text before its first step: two cubics can share a step such as $f''(x) = 6x - 6$.
+    worked = [(title, re.split(r"(?im)^\W*(?:step\b|solution\b|working\b)", body, maxsplit=1)[0], body) for title, body in worked]
+    problems = [lesson_problems(f"### Worked Example\n{question}") for _, question, _ in worked]
+    twin = next(((i, j, sorted(problems[i] & problems[j])[0]) for j in range(len(worked)) for i in range(j)
+                 if problems[i] & problems[j]), None)
+    if twin:
+        issues.append(f"'{worked[twin[1]][0].strip()}' works ${twin[2]}$ again, as '{worked[twin[0]][0].strip()}' did; give it "
+                      "a different problem that teaches another case of the method.")
+    # Round 20's l2algebra worked example said "Solve ... for $x$" and ended "The equation simplifies when $k = \frac{1}{3}$".
+    for title, question, body in worked:
+        # Round 20's day 1 differentiation asked "Find the value of $x$" and ended on a quartic it never solved.
+        asked = re.search(r"(?i)\b(?:solve\b[^\n]*?\bfor|find the values? of) \$([A-Za-z])\$", f"{title}\n{question}")
+        final = re.search(r"(?im)^\W*final answer\W*(.*)$", body)
+        if asked and final and not re.search(rf"(?<![A-Za-z\\]){asked[1]}\s*(?:=|\\approx)", final[1]):
+            issues.append(f"'{title.strip()}' asks to solve for ${asked[1]}$ but its final answer gives no value of "
+                          f"${asked[1]}$; carry the working through to ${asked[1]} = \\ldots$.")
+            break
     if not re.search(r"(?im)^#{1,3} +hei mahi\s*$", teaching):
         issues.append("Start with a '## Hei Mahi' do-now: three to five quick questions on the previous lesson and today's "
                       "ideas, answered in a '## Hei Mahi answers' section straight after.")
@@ -353,11 +372,17 @@ def practice_issues(text):
     inside = [n for n, body in enumerate(re.findall(r"(?ims)^#{1,3} your\s+turn[^\n]*$(.*?)(?=^#{1,3} |\Z)", text), 1)
               if re.search(r"(?im)^\W*worked example", body)]
     # Round 19's programming Your Turn 2 was Worked Example 3's calculateArea(-2, 5) again: the maths check missed code.
-    programs = _programs("\n".join(re.findall(r"(?ims)^#{2,4} +worked example[^\n]*$(.*?)(?=^#{1,4} |\Z)", teaching)))
-    twin = next((n for n, body in enumerate(yours, 1) for code in _programs(body)
-                 if any(_alike(code, shown, 0.9) for shown in programs)), None)
-    issues += [f"Your Turn {twin}'s program is a worked example's program again; set a different program, bug or input "
-               f"for the learner to work on."] if twin else []
+    example_code = "\n".join(re.findall(r"(?ims)^#{2,4} +worked example[^\n]*$(.*?)(?=^#{1,4} |\Z)", teaching))
+    programs = _programs(example_code)
+    # Round 20 had three in one lesson, each a worked example's program with one input changed, and only the first was named.
+    twins = [n for n, body in enumerate(yours, 1) if any(_alike(code, shown, 0.9) for code in _programs(body) for shown in programs)]
+    # Round 20's programming Your Turn 2 asked for Worked Example 4's program by name: "call `calculate_bonus(25)`".
+    calls = {re.sub(r"\s+", "", c) for c in re.findall(r"\b[A-Za-z_]\w*\([^()\n]*\d[^()\n]*\)", "\n".join(
+        re.findall(r"(?ms)^\s*```[^\n]*\n(.*?)^\s*```", example_code)))}
+    twins += [n for n, body in enumerate(yours, 1) if n not in twins and any(
+        re.sub(r"\s+", "", c) in calls for c in re.findall(r"`([A-Za-z_]\w*\([^()`\n]*\d[^()`\n]*\))`", re.sub(r"(?s)```.*?```", " ", body)))]
+    issues += [f"Your Turn {n}'s program is a worked example's program again; set a different program, bug or input "
+               f"for the learner to work on." for n in sorted(twins)]
     # Round 20's programming Your Turn 4 was Your Turn 1 again, the same program and question.
     # Two Your Turns asking the same thing of different numbers are practice, so the maths has to match too, or the
     # program has to be the same shape under new names.
