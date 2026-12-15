@@ -714,7 +714,8 @@ def test_an_assert_failure_names_the_line_the_assert_is_on():
             "### Worked Example 2\nSolve $x + 4 = 9$.\n" + practice_sections(3))
     program = ("```c\n#include <assert.h>\n#include <stdio.h>\n\nint get_element(int index) {\n    assert(index >= 0);\n"
                "    return index;\n}\nint main(void) { return get_element(-1); }\n```\nIt prints:\n```text\n{}\n```\n")
-    wrong = full.replace("Solve $x + 4 = 9$.", program.replace("{}", "Assertion failed: (index >= 0), file main.c, line 6"))
+    wrong = full.replace("Solve $x + 4 = 9$.", "```c\nint a = 1;\nprintf(\"%d\", a);\n```\nThen:\n\n"
+                         + program.replace("{}", "Assertion failed: (index >= 0), file main.c, line 6"))
     assert any("line 6" in issue and "line 5" in issue for issue in teaching_depth_issues(wrong))
     right = full.replace("Solve $x + 4 = 9$.", program.replace("{}", "Assertion failed: (index >= 0), file main.c, line 5"))
     assert not any("assert failed on line" in issue for issue in teaching_depth_issues(right))

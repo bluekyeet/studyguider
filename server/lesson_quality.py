@@ -306,7 +306,8 @@ def teaching_depth_issues(text):
         if not failed:
             continue
         expr, said = (failed[1], failed[2]) if failed.re.pattern.startswith("Assertion") else (failed[2], failed[1])
-        lines = code.lstrip("\n").split("\n")
+        # The pairing can start at an earlier block, so count from the last fence before the output.
+        lines = re.split(r"(?m)^\s*```[^\n]*$", code)[-1].lstrip("\n").split("\n")
         found = [n for n, line in enumerate(lines, 1)
                  if re.search(r"\bassert\s*\(", line) and re.sub(r"\s", "", expr) in re.sub(r"\s", "", line)]
         if found and int(said) not in found:

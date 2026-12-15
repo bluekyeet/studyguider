@@ -202,3 +202,19 @@ def test_follow_up_history_is_bounded(history):
     client, calls = make_client()
     assert client.post("/lessons/1/explain", json={"question": "Why?", "history": history}).status_code == 422
     assert not calls
+
+
+def test_the_tutor_is_given_each_code_block_with_its_lines_numbered():
+    captured = []
+
+    class CodeDB(FakeDB):
+        def fetchone(self):
+            row = super().fetchone()
+            return row and row[:2] + ("```c\n#include <assert.h>\n\nint main(void) { assert(0); }\n```\n```text\nAborted\n```",) + row[3:]
+
+    app = FastAPI()
+    app.include_router(explain_router(CodeDB, lambda: None, lambda model, messages, **kw: captured.append(messages) or "Line 3."))
+    assert TestClient(app).post("/lessons/1/explain", json={"question": "Which line is the assert on?"}).status_code == 200
+    payload = json.loads(captured[0][-1]["content"])
+    assert payload["lesson_code_numbered"] == [["1: #include <assert.h>", "2: ", "3: int main(void) { assert(0); }", "4: "]]
+    assert "check the claim yourself" in captured[0][0]["content"]

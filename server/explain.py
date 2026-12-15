@@ -6,6 +6,7 @@ Two modes:
   POST /lessons/{id}/explain/paragraph → explain one paragraph/equation in context
 """
 import json
+import re
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
@@ -74,6 +75,11 @@ def explain_router(connect, authorised, model_reply, model_reply_stream=None):
         content = {"question": question.strip(), "lesson_query": query,
                    "lesson": lesson, "sources": sources, "standards": standards,
                    "teaching_style": style}
+        # Round 20's tutor miscounted a code block's lines when the learner asked which line an assert was on.
+        code = [[f"{n}: {line}" for n, line in enumerate(block.lstrip("\n").split("\n"), 1)]
+                for block in re.findall(r"(?ims)^\s*```\s*(?!text|output|console|plain)[a-z+#]+\s*$(.*?)^\s*```", lesson or "")]
+        if code:
+            content["lesson_code_numbered"] = code
         if paragraph:
             content["paragraph_in_focus"] = paragraph.strip()
             content["instruction"] = (
