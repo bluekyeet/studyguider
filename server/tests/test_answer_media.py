@@ -58,9 +58,11 @@ class Images:
         raise AssertionError(sql)
 
 
-def client(db, model_reply=None, vision=None):
+def client(db, model_reply=None, vision=None, solution=""):
+    """The marker's own solution, asked for before marking, is `solution`; every other call goes to model_reply."""
+    marker = model_reply and (lambda model, messages, task: solution if task == "lesson-answer-solve" else model_reply(model, messages, task))
     app = FastAPI()
-    app.include_router(media_router(lambda: db, lambda: None, model_reply, vision))
+    app.include_router(media_router(lambda: db, lambda: None, marker, vision))
     return TestClient(app)
 
 
@@ -274,6 +276,62 @@ def test_a_draft_left_in_is_asked_again_and_a_correct_over_a_named_fault_is_not_
     feedback = api.post("/lessons/1/check", json={"question": "Find the area.", "answer": "Area = 16r^2/17"}).json()["feedback"]
     assert len(asks) == 3 and "still works the marking out again" in asks[2][-1]["content"]
     assert feedback.startswith("**Partly correct.** What is wrong:")
+
+
+def test_final_values_are_read_from_the_end_of_a_solution():
+    from answer_media import final_values, same_values
+    assert final_values("3x - 2 = 4\n3x = 6\nFinal answer: $x = 2$") == {"x": [2]}
+    assert final_values("Step 1\n$3x = 2$\nso $x = \\frac{2}{3}$") == {"x": [2 / 3]}
+    assert final_values("x^2 = 4\nx = 2 or x = -2") == {"x": [2, -2]}
+    assert final_values("So x = 2 and y = 3.") == {"x": [2], "y": [3]}
+    assert final_values("v = 12 m/s") == {"v": [12]}
+    assert final_values("y = 2x + 1") == {} and final_values("Final answer: cannot be answered as set") == {}
+    assert same_values({"x": [2]}, {"x": [0.667]}) == {"x": False}
+    assert same_values({"x": [2 / 3]}, {"x": [0.667]}) == {"x": True}
+    assert same_values({"x": [2, -2]}, {"x": [2]}) == {"x": False} and same_values({"x": [2]}, {"y": [2]}) == {}
+
+
+def test_the_marker_solves_the_question_first_and_a_correct_over_a_different_answer_is_asked_again():
+    # Round 24's graphs Your Turn 1, "3x - 2 = 4 -> 3x = 2 -> x = 2/3", was called Correct.
+    asks, solves = [], []
+
+    def reply(model, messages, task):
+        if task == "lesson-answer-solve":
+            solves.append(messages)
+            return "$3x = 6$\nFinal answer: $x = 2$"
+        asks.append(messages)
+        return "**Correct.** Every step is right." if len(asks) == 1 else "**Partly correct.** $3x - 2 = 4$ gives $3x = 6$."
+    app = FastAPI()
+    app.include_router(media_router(Images, lambda: None, reply))
+    feedback = TestClient(app).post("/lessons/1/check", json={"question": "Solve $3x - 2 = 4$.", "answer": "3x = 2\nx = 2/3"}).json()["feedback"]
+    assert len(solves) == 1 and "answer" not in json.loads(solves[0][1]["content"])
+    assert json.loads(asks[0][1]["content"])["marker_solution"].endswith("$x = 2$")
+    assert "worked before you saw the answer" in asks[0][0]["content"]
+    assert len(asks) == 2 and "$x = 2$" in asks[1][-1]["content"] and "$x = 0.666667$" in asks[1][-1]["content"]
+    assert feedback.startswith("**Partly correct.**")
+    # An answer that agrees with the marker's own solution is not asked again for being called Correct, and an Incorrect over
+    # it is asked again with the agreement.
+    asks.clear()
+    client(Images(), model_reply=lambda m, messages, t: asks.append(messages) or "**Correct.** Well done.", solution="Final answer: x = 2"
+           ).post("/lessons/1/check", json={"question": "Solve $3x - 2 = 4$.", "answer": "3x = 6\nx = 2"})
+    assert len(asks) == 1
+    client(Images(), model_reply=lambda m, messages, t: asks.append(messages) or "**Incorrect.** Step 1 is wrong.", solution="Final answer: x = 2"
+           ).post("/lessons/1/check", json={"question": "Solve $3x - 2 = 4$.", "answer": "3x = 6\nx = 2"})
+    assert len(asks) == 3 and "same result as the learner ($x = 2$)" in asks[2][-1]["content"]
+    # A question the marker cannot answer as set is not compared, and a failed solve still marks.
+    asks.clear()
+    client(Images(), model_reply=lambda m, messages, t: asks.append(messages) or "**Correct.**",
+           solution="x = 3\nFinal answer: cannot be answered as set, because nothing cancels").post(
+        "/lessons/1/check", json={"question": "Simplify it.", "answer": "x = 1"})
+    assert len(asks) == 1
+
+    def failing(model, messages, task):
+        if task == "lesson-answer-solve":
+            raise RuntimeError("gateway")
+        return "**Correct.**"
+    app = FastAPI()
+    app.include_router(media_router(Images, lambda: None, failing))
+    assert TestClient(app).post("/lessons/1/check", json={"question": "Solve it.", "answer": "x = 1"}).json()["feedback"] == "**Correct.**"
 
 
 def test_the_marker_is_told_a_slip_carried_on_is_still_an_error():
