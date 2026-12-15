@@ -25,3 +25,4 @@ android/**/build/
 stitch_*.zip
 .claude/worktrees/
 test-reports/
+.vscode/
