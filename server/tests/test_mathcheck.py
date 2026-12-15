@@ -293,3 +293,10 @@ def test_a_subscript_is_not_a_value():
     # Round 22's graphs lesson: "$x_1 = 3 + 2.449 = 5.449$" was read as 1 = 3 + 2.449.
     assert arithmetic_problems("$x_1 = 3 + 2.449 = 5.449$ and $x_2 = 3 - 2.449 = 0.551$") == []
     assert arithmetic_problems("$x_1 = 3 + 2.449 = 5.5$")
+
+
+def test_a_numbered_label_before_a_chain_is_not_a_value():
+    # Round 22's programming lesson: "Surcharge for region 1 = 30 + 10 = 40" was read as 1 = 30 + 10.
+    assert arithmetic_problems("// Base freight = 10 * 3 = 30; Surcharge for region 1 = 30 + 10 = 40") == []
+    assert arithmetic_problems("Surcharge for region 1 = 30 + 10 = 45")
+    assert arithmetic_problems("The total is 41 = 30 + 10.")

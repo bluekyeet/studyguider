@@ -177,6 +177,12 @@ def arithmetic_problems(text):
             computed, other = (evaluate(expression), result) if _has_operator(expression) else (evaluate(result), expression)
             if computed is None or evaluate(other) is None:
                 continue
+            # Round 22's "Surcharge for region 1 = 30 + 10 = 40": a lone number after a word is a label when the chain goes on to
+            # the sum's value.
+            if other is expression and re.search(r"[A-Za-z]\s+$", left[:left.rstrip().rfind(expression)]) and index + 4 < len(pieces):
+                following = _head(pieces[index + 4])
+                if following and not _has_operator(following) and _close(computed, following, pieces[index + 3] == "≈"):
+                    continue
             # "1500 × 1000 = 1.5 megapixels", "27086 = 27.1 kJ": a result followed by a unit may carry a scale in that unit.
             if other is result and re.match(r"\s*[A-Za-zμµΩ]{2,}", right[right.find(result) + len(result):]) and _scaled(computed, evaluate(other)):
                 continue
