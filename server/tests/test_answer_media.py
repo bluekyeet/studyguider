@@ -136,6 +136,16 @@ def test_a_lesson_answer_with_a_wrong_derivative_reaches_the_marker_with_the_err
     assert "4x^3 - 8x, but that is not the derivative" in json.loads(seen["prompt"])["errors_found_by_code"][0]
     api.post("/lessons/1/check", json={"question": "Differentiate $f(x) = x^4 - 8x^2 + 5$.", "answer": "f'(x) = 4x^3 - 16x"})
     assert "errors_found_by_code" not in json.loads(seen["prompt"])
+    # A marker that calls it correct anyway is asked again, and one that still does is overruled.
+    asks = []
+    stubborn = client(Images(), model_reply=lambda model, messages, task: asks.append(messages) or "**Correct.** Well done.")
+    feedback = stubborn.post("/lessons/1/check", json={"question": "Differentiate $f(x) = x^4 - 8x^2 + 5$.",
+                                                       "answer": "f'(x) = 4x^3 - 8x"}).json()["feedback"]
+    assert len(asks) == 2 and "not the derivative" in asks[1][-1]["content"]
+    assert feedback.startswith("**Partly correct.**") and "4x^3 - 8x" in feedback
+    fixed = client(Images(), model_reply=lambda model, messages, task: "Incorrect: 8x should be 16x." if len(messages) > 2 else "Correct.")
+    assert fixed.post("/lessons/1/check", json={"question": "Differentiate $f(x) = x^4 - 8x^2 + 5$.",
+                                                "answer": "f'(x) = 4x^3 - 8x"}).json()["feedback"] == "Incorrect: 8x should be 16x."
 
 
 def test_answer_forms_for_lesson_wording():
