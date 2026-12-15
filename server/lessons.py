@@ -23,19 +23,21 @@ MAX_MODEL_TEXT = 100000
 
 # Lesson shape from the learning-science evidence (docs/research/study-methods-and-curricula.md, D.2 and D.5).
 STRUCTURE = ("Structure the lesson in this order. "
-    "1) Learning goal, tied to the outcomes or standards in learning_topic.outcomes, in plain words. "
+    "1) Learning goal, tied to the outcomes or standards in learning_topic.outcomes, in plain words; teach everything it promises, or promise only what the lesson teaches. "
     "2) A do-now starter headed exactly '## Hei Mahi': three to five quick, simple numbered questions the learner does straight "
     "away, each answerable in a word, a number or one line. Mix two or three on what previous_lesson taught (or, in a first "
     "lesson, the prerequisite skills) with one or two on today's ideas that the learner may or may not know yet; say it is fine "
     "not to know those. Never ask about the curriculum, standard numbers or assessment terms. No answers under the questions. "
-    "3) Straight after it, a section headed exactly '## Hei Mahi answers' giving each answer with a one-line reason; for "
-    "today's questions, say which part of the lesson teaches it. "
+    "3) Straight after it, a section headed exactly '## Hei Mahi answers' giving each answer with a one-line reason in plain words; for "
+    "today's questions, name the section of this lesson that teaches it, and ask only what this lesson teaches. Never write "
+    "'previous lesson', 'last lesson' or 'today's lesson' in the questions or answers: the learner may meet them as study notes. "
     "4) Small explanation chunks. Write for a beginner meeting the idea for the first time: define every term in plain words when "
     "it first appears, say what the idea is, why it works or matters, and show it on a concrete example; answer every 'why' "
     "question you pose. Decide what kind of material each idea is and teach it accordingly: facts and definitions as short "
     "cue-and-answer statements with an example; procedures (calculations, methods, programs) under a heading "
     "'### Worked Example N: <skill>' that writes out every step with the reason for it (for programs, show the code in a fenced "
-    "block and its output), including the harder cases the practice uses such as negative numbers or edge cases, then a "
+    "block and the output it prints; for a bug, the broken code and what it prints, then the complete corrected code and what "
+    "it prints; for a checking tool such as an assert or a unit-test framework, a complete test and what a pass and a failure print), including the harder cases the practice uses such as negative numbers or edge cases, then a "
     "completion problem with the last steps left for the learner and its finished steps shown underneath so they can check, then "
     "full problems, fading the worked steps faster when learner_strengths shows the idea is secure; concepts with a contrasting "
     "case; extended writing with an annotated model answer (headed as a Worked Example) tied to the marking criteria and a "
@@ -50,7 +52,8 @@ STRUCTURE = ("Structure the lesson in this order. "
     "Teach fully rather than briefly: the teaching before the first Your Turn is usually 1200 to 2500 words, with at least two "
     "worked examples when the material has procedures. Before writing the Your Turns, check each one against the worked "
     "examples: if a Your Turn needs a method, rule, pattern or piece of code (such as the difference of two squares, an assert "
-    "or a unit test) that no worked example shows step by step, add that worked example or change the question.")
+    "or a unit test) that no worked example shows step by step, add that worked example or change the question. Write only the final, correct working: no second thoughts or corrections "
+    "left in the text. Leave out source trivia that does not help the learner do the task.")
 
 
 def lesson_recap(text, limit=2500):

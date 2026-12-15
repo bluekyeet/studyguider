@@ -54,6 +54,38 @@ def strip_contamination(text):
     return "\n".join(kept).lstrip("\n")
 
 
+# A source citation: "[uuid, p. 1]", "(uuid, p. 1)" or "[uuid, uuid]".
+_CITATION = re.compile(r"[ \t]?[\[(][0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[^\[\]()\n]*[\])]")
+
+
+def collapse_citations(text):
+    """Keep only the last of each repeated citation in a section. Writers cite after nearly every sentence whatever the prompt
+    says (round 6 had up to 36 per lesson), and raters found the repeats the noisiest part of the lesson."""
+    parts = re.split(r"(?m)^(?=#{1,4} )", text)
+    out = []
+    for part in parts:
+        pieces = re.split(r"(?m)^(```.*?^```[^\n]*$)", part, flags=re.S) if "```" in part else [part]
+        prose = [i for i in range(0, len(pieces), 2)]   # odd pieces are code blocks, left alone
+        last = {}
+        for i in prose:
+            for m in _CITATION.finditer(pieces[i]):
+                last[m.group().strip()] = (i, m.start())
+        for i in prose:
+            pieces[i] = _CITATION.sub(lambda m: m.group() if last[m.group().strip()] == (i, m.start()) else "", pieces[i])
+        out.append("".join(pieces))
+    return "".join(out)
+
+
+# Second thoughts left in the text: "vertex at (0,3)—wait, let's be precise: ...".
+_DRAFT_TEXT = re.compile(r"(?i)\bwait,? (?:let(?:'|’)?s|let me|that(?:'|’)?s|no\b|actually)|\blet me (?:re-?check|recalculate|correct)\b|"
+                         r"\bactually,? (?:that(?:'|’)?s|no\b)|\boops\b")
+
+
+def draft_text_issues(text):
+    found = [m.group() for m in _DRAFT_TEXT.finditer(text)]
+    return [f"Remove the second thoughts left in the text (\"{found[0]}\"): write only the final, correct working."] if found else []
+
+
 def teaching_structure_issues(text):
     """Check the prompt's practice-page contract, without judging question meaning.
 
@@ -116,6 +148,11 @@ def teaching_depth_issues(text):
     if not re.search(r"(?im)^#{1,3} +hei mahi\s*$", teaching):
         issues.append("Start with a '## Hei Mahi' do-now: three to five quick questions on the previous lesson and today's "
                       "ideas, answered in a '## Hei Mahi answers' section straight after.")
+    # Round 6's answers said "taught in the previous lesson", which a learner reading these as notes may never have seen.
+    answers = re.search(r"(?ims)^#{1,3} +hei mahi answers\s*$(.*?)(?=^#{1,3} )", teaching)
+    if answers and re.search(r"(?i)\b(?:previous|last|yesterday(?:'|’)?s|today(?:'|’)?s) lesson\b", answers[1]):
+        issues.append("In the Hei Mahi answers, give each answer a plain one-line reason and name the section that teaches it; "
+                      "do not refer to the previous lesson or today's lesson.")
     # A programming lesson that names code (`assert()`) but only shows output: beginners could not picture the program.
     if "`" in teaching and not re.search(r"(?im)^\s*```\s*(?!text|output|console|plain)[a-z+#]+\s*$", teaching):
         issues.append("Show the code itself in a fenced block with its language (```c, ```python) in each worked example: the "
@@ -171,7 +208,7 @@ def formula_issues(text):
 def review_and_revise(lesson, evidence, model_reply, progress=None):
     from reviews import _clean_json
     last_review = None
-    lesson = strip_contamination(lesson)
+    lesson = collapse_citations(strip_contamination(lesson))
     for attempt in range(3):
         try:
             if progress:
@@ -185,7 +222,7 @@ def review_and_revise(lesson, evidence, model_reply, progress=None):
                 raise ValueError("Invalid reviewer verdict")
             last_review = json.dumps(verdict)
             # Arithmetic is checked in code (mathcheck.py), since a reviewing model can pass a wrong sum.
-            issues = contamination_issues(lesson) + formula_issues(lesson) + teaching_structure_issues(lesson) + mathcheck.issues(lesson)
+            issues = contamination_issues(lesson) + formula_issues(lesson) + teaching_structure_issues(lesson) + draft_text_issues(lesson) + mathcheck.issues(lesson)
             # Depth is asked for once, so a short but sound lesson is never flagged for its length.
             if attempt == 0:
                 issues += teaching_depth_issues(lesson)
@@ -205,7 +242,7 @@ def review_and_revise(lesson, evidence, model_reply, progress=None):
             ], task="lesson-revise")
             if not isinstance(revised, str) or not revised.strip() or len(revised) > 100000:
                 raise ValueError("Invalid revision")
-            lesson = strip_contamination(revised)
+            lesson = collapse_citations(strip_contamination(revised))
         except Exception:
             # Preserve generated work on provider failure; never promote it to ready.
             return lesson, last_review, "unavailable"

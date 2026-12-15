@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from lesson_quality import review_and_revise, contamination_issues, formula_issues, strip_contamination, teaching_depth_issues, teaching_structure_issues
+from lesson_quality import review_and_revise, collapse_citations, contamination_issues, draft_text_issues, formula_issues, strip_contamination, teaching_depth_issues, teaching_structure_issues
 
 
 def practice_sections(count=3):
@@ -117,6 +117,28 @@ def test_lesson_recap_gives_the_next_lesson_its_headings_and_summary():
     recap = lesson_recap(HEI_MAHI + "## Factorising\nText.\n### Your Turn 1\nQ.\n## Summary\nFactor pairs add to b.")
     assert recap.startswith("Sections: Factorising; Summary") and recap.endswith("Factor pairs add to b.")
     assert "Hei Mahi" not in recap and "Your Turn" not in recap
+
+
+def test_hei_mahi_answers_do_not_point_at_other_lessons():
+    full = (HEI_MAHI + "## Explanation\n" + "word " * 1000 + "\n### Worked Example 1\n$x = 3$.\n### Worked Example 2\n$x = 4$.\n"
+            + practice_sections())
+    assert not teaching_depth_issues(full)
+    assert any("previous lesson" in issue for issue in teaching_depth_issues(full.replace("1. 12.", "1. 12, as in the previous lesson.")))
+
+
+def test_repeated_citations_keep_the_last_in_each_section():
+    a, b = "[11111111-2222-3333-4444-555555555555, p. 1]", "(aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee)"
+    text = f"## One\nFirst {a}. Second {a}. Third {b}.\n```c\nx = 1; {a}\n```\nLast {a}.\n## Two\nOnly {a}."
+    assert collapse_citations(text) == f"## One\nFirst. Second. Third {b}.\n```c\nx = 1; {a}\n```\nLast {a}.\n## Two\nOnly {a}."
+
+
+@pytest.mark.parametrize("text, flagged", [
+    ("Its vertex is at (0,3)—wait, let's be precise: it is (0,0).", True),
+    ("x = 4. Actually, that's wrong, x = 5.", True),
+    ("Wait for the kettle to boil. Correction: the wrong answer was 3.", False),
+])
+def test_second_thoughts_left_in_the_text_are_flagged(text, flagged):
+    assert bool(draft_text_issues(text)) is flagged
 
 
 
