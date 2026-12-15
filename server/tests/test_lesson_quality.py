@@ -245,6 +245,14 @@ def test_outputs_match_code_and_your_turns_do_not_copy_examples():
                for issue in practice_issues(same))
     assert not practice_issues(same.replace("$(3, 5)$. Find", "$(2, 7)$. Find").replace("- 4x", "+ 6x", 2)
                                .replace("$y = ax^2 + 6x + c$ through", "$y = ax^2 - 4x + c$ through"))
+    # A worked example's problem, a general formula rearranged for one letter, set again with more asked of it.
+    volume = full.replace("Solve $x + 4 = 9$.\n", "To rearrange, isolate the square first.\n* **Problem**: Rearrange "
+        "the formula $V = \\pi r^2 h$ to make $r$ the subject, where $V$ is volume.\n")
+    assert any("Your Turn 2 sets a worked example's problem again in the same words" in issue for issue in practice_issues(
+        volume.replace("### Your Turn 2\n", "### Your Turn 2\nRearrange the formula $V = \\pi r^2 h$ to make $r$ the "
+                       "subject, showing each step and why the $\\pm$ sign is needed.\n")))
+    assert not practice_issues(volume.replace("### Your Turn 2\n", "### Your Turn 2\nRearrange the formula "
+                                              "$S = 4\\pi r^2$ to make $r$ the subject.\n"))
     inside =full.replace("### Your Turn 2\n", "### Your Turn 2\n**Worked Example for Your Turn 2:**\nSolve $x + 1 = 2$.\n")
     assert any("Your Turn 2 contains a worked example" in issue for issue in practice_issues(inside))
     template = full.replace("### Your Turn 1\n", "### Worked Example for Your Turn 1\nStep 1: add.\n### Your Turn 1\n", 1)

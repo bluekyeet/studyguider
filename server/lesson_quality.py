@@ -403,6 +403,14 @@ def practice_issues(text):
     stated = [words(statement(b)) for b in re.findall(r"(?ims)^#{2,4} +worked example[^\n]*$(.*?)(?=^#{1,4} |\Z)", teaching)]
     restated = [n for n, body in enumerate(yours, 1) if n not in twins and len(mine := words(statement(body))) >= 12 and any(
         len(s) >= 12 and [w for w in s if w[0] == "$"] == [w for w in mine if w[0] == "$"] and _alike(s, mine, 0.85) for s in stated)]
+    # Round 20's algebra Your Turn 1 began with Worked Example 5's problem, "Rearrange the formula $V = \pi r^2 h$ to make
+    # $r$ the subject", and asked more of it: a general formula, and the example's opening sentence was its explanation.
+    problems = [p[:p.index("where")] if "where" in p else p for b in re.findall(
+        r"(?ims)^#{2,4} +worked example[^\n]*$(.*?)(?=^#{1,4} |\Z)", teaching)
+        for p in [words(m) for m in re.findall(r"(?im)^\W*problem\b[*:\s]*(.+)$", b)]]
+    problems = [" ".join(p) for p in problems if len(p) >= 4 and any(w[0] == "$" and "=" in w for w in p)]
+    restated += [n for n, body in enumerate(yours, 1) if n not in twins and n not in restated
+                 and not (copied and copied[0] == n) and any(f" {p} " in f" {' '.join(words(body))} " for p in problems)]
     issues += [f"Your Turn {n} sets a worked example's problem again in the same words; practise the same method on a "
                f"different problem with different values." for n in restated]
     # Round 20's programming Your Turn 4 was Your Turn 1 again, the same program and question.
