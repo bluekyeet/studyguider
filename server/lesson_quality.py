@@ -47,6 +47,9 @@ def strip_contamination(text):
         # Day 3 and 4 programming lessons headed their teaching with the prompt's own label, "## Explanation chunks".
         if block is None and re.match(r"(?i)\s*#{1,3} (?:small )?explanation chunks?\s*:?\s*$", line):
             continue
+        # Round 20 left a line of just "." after display maths and a bare "**" after console output.
+        if block is None and re.fullmatch(r"\s*(?:\.|\*\*)\s*", line):
+            continue
         if block is not None:
             block.append(line)
             if line.strip().startswith("```"):
@@ -58,8 +61,10 @@ def strip_contamination(text):
             block = [line]
         elif not any(p.search(line) for p in line_patterns):
             # Round 10's reviser doubled heading marks ("### ### Worked Example 1"), which the app shows as text.
-            # Round 11 had a literal "---\n" in the prose; LaTeX commands such as \neq keep their letter after the n.
-            line = re.sub(r"\\n(?![A-Za-z])", "\n", re.sub(r"^(#{1,6})(?: +#{1,6})+ ", r"\1 ", line))
+            # Round 11 had a literal "---\n" in the prose; LaTeX commands such as \neq keep their letter after the n,
+            # and inline code keeps its escape: round 20 split `printf("%d\n", i);` across two lines.
+            line = re.sub(r"(`[^`]*`)|\\n(?![A-Za-z])", lambda m: m.group(1) or "\n",
+                          re.sub(r"^(#{1,6})(?: +#{1,6})+ ", r"\1 ", line))
             # Day 4's rewrite came back JSON-escaped ("$\\frac{14a^4}{6a^6}$"), which KaTeX shows as a line break and "frac".
             kept.append(re.sub(r"\$[^$\n]+\$", lambda m: re.sub(r"\\\\(?=[A-Za-z]{2,})", r"\\", m.group()), line))
     kept.extend(block or [])    # an unclosed block is kept as written

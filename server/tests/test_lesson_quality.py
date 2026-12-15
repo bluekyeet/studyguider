@@ -579,6 +579,18 @@ def test_doubled_backslashes_in_maths_are_undone_but_not_in_code():
     assert strip_contamination("$a = 1 \\\\ b = 2$") == "$a = 1 \\\\ b = 2$"
 
 
+def test_a_literal_line_break_in_prose_is_undone_but_not_in_inline_code():
+    assert strip_contamination("Done.\\n---") == "Done.\n---"
+    inline = 'For example, `printf("%d\\n", i);` prints 1.'
+    assert strip_contamination(inline) == inline
+
+
+def test_a_line_of_only_a_full_stop_or_bold_marks_is_dropped():
+    assert strip_contamination("$$x = 2$$\n.\n\n```\nok\n```\n**\nNext.") == "$$x = 2$$\n\n```\nok\n```\nNext."
+    # Code keeps its lines.
+    assert strip_contamination("```\n.\n```") == "```\n.\n```"
+
+
 def test_the_last_your_turn_must_be_free_recall():
     ending_on_a_question = practice_sections(3).replace("Without looking back, write the key ideas of this lesson.", "Solve $x + 2 = 5$.")
     assert any("free-recall" in issue for issue in teaching_structure_issues(ending_on_a_question))
