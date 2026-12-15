@@ -130,6 +130,27 @@ def strip_grade_tags(text):
     return _GRADE_TAG.sub("", text)
 
 
+_GENERAL = re.compile(r"[ \t]*\((?:this is |from )?general knowledge\)", re.I)
+GENERAL_NOTE = "*Some of this section is general knowledge, not from the sources.*"
+
+
+def collapse_general_knowledge(text):
+    """One note per section in place of a '(general knowledge)' tag after each sentence: round 20's programming lesson had four
+    in one section, and raters found them as noisy as repeated citations. Code is left alone."""
+    out = []
+    for part in re.split(r"(?m)^(?=#{1,4} )", text):
+        pieces = re.split(r"(?m)^(```.*?^```[^\n]*$)", part, flags=re.S) if "```" in part else [part]
+        found = False
+        for i in range(0, len(pieces), 2):
+            pieces[i], count = _GENERAL.subn("", pieces[i])
+            found = found or bool(count)
+        part = "".join(pieces)
+        if found and GENERAL_NOTE not in part:
+            part = part.rstrip() + "\n\n" + GENERAL_NOTE + "\n\n"
+        out.append(part)
+    return "".join(out)
+
+
 def strip_heading_numbers(text):
     """Drop the prompt's '1) ' from '## 1) Learning goal': lessons in every round copied the prompt's numbering into headings."""
     return re.sub(r"(?m)^(#{1,6}[ \t]+)\d{1,2}\)[ \t]+", r"\1", text)
@@ -649,7 +670,7 @@ def formula_issues(text):
 def review_and_revise(lesson, evidence, model_reply, progress=None, earlier=(), beyond="", questions=()):
     from reviews import _clean_json
     last_review = None
-    lesson = strip_heading_numbers(strip_grade_tags(collapse_citations(strip_contamination(lesson))))
+    lesson = strip_heading_numbers(strip_grade_tags(collapse_general_knowledge(collapse_citations(strip_contamination(lesson)))))
     # Round 19's reviser swapped one repeated quadratic for another earlier lessons had also used.
     used = sorted(set().union(*(lesson_problems(text) for text in earlier))) if earlier else []
     for attempt in range(3):
@@ -737,7 +758,7 @@ def review_and_revise(lesson, evidence, model_reply, progress=None, earlier=(), 
             ], task="lesson-revise")
             if not isinstance(revised, str) or not revised.strip() or len(revised) > 100000:
                 raise ValueError("Invalid revision")
-            lesson = strip_heading_numbers(strip_grade_tags(collapse_citations(strip_contamination(revised))))
+            lesson = strip_heading_numbers(strip_grade_tags(collapse_general_knowledge(collapse_citations(strip_contamination(revised)))))
         except Exception:
             # Preserve generated work on provider failure; never promote it to ready.
             return lesson, last_review, "unavailable"

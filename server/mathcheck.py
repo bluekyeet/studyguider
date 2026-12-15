@@ -179,7 +179,7 @@ def arithmetic_problems(text):
                 continue
             if not _close(computed, other, sign == "≈"):
                 problems.append({"claim": f"{expression} {sign} {result}", "computed": round(computed, 6), "stated": evaluate(other)})
-    return problems + carried_problems(text) + derivative_problems(text) + factor_problems(text) + simplify_problems(text) + quiz_problems(text) + unit_problems(text) + sign_problems(text)
+    return problems + carried_problems(text) + derivative_problems(text) + factor_problems(text) + simplify_problems(text) + quiz_problems(text) + unit_problems(text) + sign_problems(text) + chain_problems(text)
 
 
 def carried_problems(text):
@@ -349,6 +349,49 @@ def derivative_problems(text):
                                                     f"differentiates: at x = {x:g} the derivative is {_number(slope)}, while this gives {_number(stated)}."})
                     elif len(checked) >= 3:
                         known[letter][order] = tree
+    return problems
+
+
+def _in_one_letter(latex):
+    """function_of_x for an expression in one letter, which need not be x: "\\frac{4t}{3t^2}" is read with t as x. None when it has
+    two letters, a word, or no letter at all."""
+    bare = re.sub(r"\\[A-Za-z]+|\b(?:exp|ln|sin|cos|tan|sqrt)\b", " ", latex)
+    letters = set(re.findall(r"(?<![A-Za-z])([A-Za-z])(?![A-Za-z])", bare)) - {"e"}
+    if len(letters) != 1 or re.search(r"[A-Za-z]{2,}", bare):
+        return None
+    letter = letters.pop()
+    return function_of_x(latex if letter == "x" else re.sub(r"(?<![\\A-Za-z])" + letter + r"(?![A-Za-z])", "x", latex)), letter
+
+
+def chain_problems(text):
+    """A step in a chain of equals that changes the value: round 20's learner wrote "$\\frac{d^2y}{dx^2} =
+    \\frac{-\\frac{1}{t^2}}{6t^2} = -\\frac{1}{6t^2}$" and was marked correct. In a chain that names what it works out ("y = ... =
+    ...", "\\frac{dy}{dx} = ... = ..."), every step after the name is the same quantity, so two neighbouring steps in the same one
+    letter have to agree at several values of it. An equation being solved ("2x + 3 = x + 5") has no name before it and is left
+    alone, as is a line about a mistake."""
+    problems = []
+    for line in (text or "").splitlines():
+        if re.search(r"(?i)mistake|\bwrong|incorrect|\berror|instead of", line):
+            continue
+        for math_text in re.findall(r"\$\$?([^$]+)\$\$?", line):
+            math_text = re.sub(r"\\[,;:! ]", " ", math_text)
+            math_text = re.sub(r"\\text\{[^{}]*\}|\\(?:quad|qquad|implies|Rightarrow|Longrightarrow|therefore|approx|neq|ne|leq?|geq?)(?![A-Za-z])|[,;<>≈&]|\\\\", "\n", math_text)
+            for chain in math_text.splitlines():
+                pieces = chain.split("=")
+                name = re.sub(r"\s+", "", pieces[0])
+                if len(pieces) < 3 or not (_derivative_name(pieces[0]) or re.fullmatch(
+                        r"[A-Za-z](?:_\{?\w+\}?)?|[A-Za-z]'*\([A-Za-z]\)|d\^?2?[A-Za-z]/d[A-Za-z]\^?2?|\\d?frac\{d(?:\^\{?2\}?)?[A-Za-z]\}\{d[A-Za-z](?:\^\{?2\}?)?\}", name)):
+                    continue
+                for before, after in zip(pieces[1:], pieces[2:]):
+                    first, second = _in_one_letter(before), _in_one_letter(after)
+                    if not first or not second or first[0] is None or second[0] is None or first[1] != second[1]:
+                        continue
+                    pairs = [(_at(first[0], x), _at(second[0], x)) for x in _SAMPLES]
+                    pairs = [(a, b) for a, b in pairs if a is not None and b is not None]
+                    if len(pairs) >= 3 and sum(abs(a - b) > 1e-6 * max(1.0, abs(a)) for a, b in pairs) * 2 > len(pairs):
+                        problems.append({"claim": f"{before.strip()} = {after.strip()}", "computed": None, "stated": None,
+                                         "message": f"The working states ${before.strip()} = {after.strip()}$, but the two sides are "
+                                                    f"not equal: they give different values for the same {first[1]}."})
     return problems
 
 

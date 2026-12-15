@@ -248,3 +248,25 @@ def test_a_choice_key_note_reaches_the_feedback():
     key = {"correct": ["B"], "explanations": {}, "source": "ai", "note": "Check the arithmetic: ..."}
     result = choice.mark(form, key, "Choice: B")
     assert result["key_note"] == "Check the arithmetic: ..." and "Check the arithmetic" in choice.feedback(result)
+
+
+def test_a_chain_step_that_changes_the_value_is_found():
+    # Round 20: the learner divided -1/t^2 by 6t^2 and got -1/(6t^2), and the marker called it correct.
+    found = mathcheck.chain_problems(r"Step 4: $\frac{d^2y}{dx^2} = \frac{-\frac{1}{t^2}}{6t^2} = -\frac{1}{6t^2}$.")
+    assert len(found) == 1 and "same t" in found[0]["message"]
+    assert mathcheck.chain_problems(mathcheck.typed_maths("Divide: d2y/dx2 = (-1/t^2)/(6t^2) = -1/(6t^2)"))
+    assert mathcheck.chain_problems(r"$f'(x) = 3x^2 - 12 = 3(x - 4)(x + 4)$")
+    assert mathcheck.answer_problems("Find the second derivative.", r"$\frac{d^2y}{dx^2} = \frac{-1/t^2}{6t^2} = -\frac{1}{6t^2}$")
+
+
+@pytest.mark.parametrize("text", [
+    r"$\frac{d^2y}{dx^2} = \frac{-\frac{1}{t^2}}{6t^2} = -\frac{1}{6t^4}$",
+    r"$\frac{dy}{dx} = \frac{4t}{3t^2} = \frac{4}{3t}$",
+    r"$f'(x) = 3x^2 - 12 = 3(x - 2)(x + 2)$",
+    r"$2x + 3 = x + 5$",                                  # an equation being solved has no name before it
+    r"$y = 2(3)^2 + 1 = 19$",
+    r"$v = \omega r = 3r$",                               # two letters
+    r"A common mistake is $y = (x + 1)^2 = x^2 + 1$.",
+])
+def test_right_chains_and_equations_pass(text):
+    assert mathcheck.chain_problems(text) == []

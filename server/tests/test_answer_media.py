@@ -187,3 +187,24 @@ def test_a_your_turn_that_builds_on_another_is_marked_with_the_learners_earlier_
     # A question that names no earlier Your Turn does not look up the saved answers.
     api.post("/lessons/7/check", json={"question": "Solve $x^2 = 4$.", "answer": "x = 2 or -2"})
     assert "builds_on" not in json.loads(seen["messages"][1]["content"])
+
+
+def test_a_correct_verdict_over_a_named_error_is_asked_again():
+    # Round 20's marker began "Correct" and then said the learner's -1/(6t^2) should be -1/(6t^4).
+    from answer_media import named_fault
+    first = ("**Correct**.\n\n**What is right:**\n- Step 1 is right.\n\n**What is missing or wrong:**\n- In Step 4, $t^2 \times t^2 = "
+             "t^4$, so it should be $-\frac{1}{6t^4}$.\n\n**Next step:**\nProceed to Your Turn 2.")
+    assert "should be" in named_fault(first) and "Proceed" not in named_fault(first)
+    assert named_fault("Correct.\n\nWhat is right:\nAll.\n\nWhat is missing or wrong:\nNothing is missing or wrong.\n\nNext step:\nGo on.") == ""
+    assert named_fault("Correct. Well done.") == ""
+    asks = []
+    replies = iter([first, "**Partly correct.** Step 4 should give $-\frac{1}{6t^4}$."])
+    api = client(Images(), model_reply=lambda model, messages, task: asks.append(messages) or next(replies))
+    feedback = api.post("/lessons/1/check", json={"question": "Find $\frac{d^2y}{dx^2}$ for $x = 2t^3$, $y = 3t^2$.",
+                                                  "answer": "It is 1/t."}).json()["feedback"]
+    assert len(asks) == 2 and "begins Correct" in asks[1][-1]["content"] and feedback.startswith("**Partly correct.**")
+    # Feedback that says nothing is wrong is not asked again.
+    asks.clear()
+    api = client(Images(), model_reply=lambda model, messages, task: asks.append(messages) or "Correct.\n\nWhat is missing or wrong:\nNothing.")
+    api.post("/lessons/1/check", json={"question": "Find $\frac{d^2y}{dx^2}$.", "answer": "It is 1/t."})
+    assert len(asks) == 1

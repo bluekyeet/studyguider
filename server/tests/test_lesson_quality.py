@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from lesson_quality import review_and_revise, repeat_issues, collapse_citations, contamination_issues, practice_issues, draft_text_issues, formula_issues, grade_label_issues, strip_grade_tags, strip_contamination, strip_heading_numbers, teaching_depth_issues, teaching_structure_issues
+from lesson_quality import review_and_revise, repeat_issues, collapse_citations, collapse_general_knowledge, GENERAL_NOTE, contamination_issues, practice_issues, draft_text_issues, formula_issues, grade_label_issues, strip_grade_tags, strip_contamination, strip_heading_numbers, teaching_depth_issues, teaching_structure_issues
 
 
 def practice_sections(count=3):
@@ -730,3 +730,13 @@ def test_sliding_without_slipping_is_sent_back():
     assert any("rolls" in issue for issue in teaching_depth_issues(slides))
     assert not teaching_depth_issues(full.replace("Solve $x + 4 = 9$.", "A ball rolls down without slipping. A block slides "
                                                   "without rotating."))
+
+
+def test_general_knowledge_tags_become_one_note_per_section():
+    # Round 20's programming lesson tagged four sentences in one section "(general knowledge)".
+    text = ("## Compile\nIt makes `a.out` (general knowledge). It may say `Aborted` (General knowledge).\n"
+            "```c\n// (general knowledge)\n```\n## Two\nPlain.")
+    out = collapse_general_knowledge(text)
+    assert out.count(GENERAL_NOTE) == 1 and "`a.out`." in out and "// (general knowledge)" in out and out.endswith("## Two\nPlain.")
+    assert collapse_general_knowledge("## One\nNo tags.") == "## One\nNo tags."
+

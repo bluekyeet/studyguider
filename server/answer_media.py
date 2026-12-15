@@ -178,6 +178,13 @@ class FormsRequest(BaseModel):
     subject: str = Field(default="", max_length=200)
 
 
+def named_fault(feedback):
+    """What a marker's "What is missing or wrong" part says, when it says something is: "" for "Nothing is missing or wrong"."""
+    part = re.search(r"(?is)what is (?:missing or wrong|wrong or missing)\W*(.*?)(?=\n[\s*#_]*next (?:step|stage)|\Z)", feedback or "")
+    words = re.sub(r"[*_#>\-\s]+", " ", part.group(1)).strip() if part else ""
+    return "" if not words or re.match(r"(?i)(?:nothing|none|no\b|n/?a\b|not applicable)", words) else words
+
+
 def media_router(connect, authorised, model_reply=None, model_reply_vision=None):
     router = APIRouter(dependencies=[Depends(authorised)])
 
@@ -226,6 +233,13 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
                 "Before calling anything missing, look for it in the answer in any wording, and never fault wording the lesson "
                 "itself uses. A free-recall answer that states each idea correctly in the learner's own words is correct. "
                 "Praise only what the answer shows. "
+                # Round 20's assert recall answer added "the assert message is what shows the segmentation fault" and was called
+                # correct, and the top-of-loop answer FR = Fc - Fg was called swapped though the lesson says the same.
+                "Check every statement in the answer, including ones the question did not ask for: one false statement makes it "
+                "partly correct at best, so name it and correct it. Recompute each expansion, including the sign of every term "
+                "when a bracket is subtracted. Before saying the answer disagrees with the lesson, find the lesson's own line and "
+                "quote it exactly; when the lesson says what the learner wrote, the learner is right. Begin with Correct only when "
+                "nothing is missing or wrong. "
                 "Use $...$ LaTeX for maths. Keep it under 200 words. " + GUIDANCE)},
             {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
         ]
@@ -243,6 +257,15 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
                  "explain the error and what it changes later in the working."}], "lesson-answer-check", image) or reply
             if called_correct(reply):
                 reply = "**Partly correct.** Checking your working found an error: " + " ".join(found) + "\n\n" + reply
+        # Round 20's marker began "Correct" over a "What is missing or wrong" that gave -1/(6t^4) for the learner's -1/(6t^2).
+        fault = named_fault(reply)
+        if called_correct(reply) and fault:
+            reply = model_mark(model_reply, model_reply_vision, "education", messages + [
+                {"role": "assistant", "content": reply},
+                {"role": "user", "content": "Your feedback begins Correct, but its What is missing or wrong part says: " + fault[:1500]
+                 + " If that is a real error or gap in the learner's answer, the answer is not correct: rewrite the feedback starting "
+                 "with partly correct or incorrect. If it is not, rewrite it with Nothing is missing or wrong."}],
+                "lesson-answer-check", image) or reply
         return {"feedback": reply.strip()[:20000], "notice": "AI feedback, not a verified mark."}
 
     @router.post("/answer-images", status_code=201)

@@ -587,6 +587,11 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
                        "again from the start. Recap them in at most three short bullet points, with no worked example or Your Turn "
                        "on them alone, then spend the lesson on what is new to the learner: every worked example and Your Turn needs "
                        "a skill, step or case that no earlier lesson worked. "
+                       # Round 20's day 1 marker called the right FR = Fc - Fg at the top of a loop swapped, and day 2's recap
+                       # restated it as FR = Fg - Fc.
+                       "The feedback in learner_answers is an AI marker's and can be wrong: take each rule, formula and sign "
+                       "in the recap from what the earlier lessons taught, check it yourself from first principles, and never "
+                       "from a learner's answer or its feedback. "
                        "Where the sources cover something an earlier lesson already taught, go beyond it with harder cases, "
                        "new contexts and assessment-style application, and with what learner_answers show the learner got "
                        "wrong or found hard or said they did not understand, so each lesson moves the learner forward. Never "

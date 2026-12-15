@@ -218,3 +218,10 @@ def test_the_tutor_is_given_each_code_block_with_its_lines_numbered():
     payload = json.loads(captured[0][-1]["content"])
     assert payload["lesson_code_numbered"] == [["1: #include <assert.h>", "2: ", "3: int main(void) { assert(0); }", "4: "]]
     assert "check the claim yourself" in captured[0][0]["content"]
+
+
+def test_the_tutor_answers_a_subject_question_rather_than_calling_it_unmarkable():
+    # Round 20's tutor answered "what is the minimum speed at the top of the loop?" with "cannot be marked".
+    from explain import SYSTEM
+    assert "Only when the learner asks you to mark an answer they wrote" in SYSTEM
+    assert "never 'cannot be marked': answer it" in SYSTEM

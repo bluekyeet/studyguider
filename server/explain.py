@@ -31,8 +31,10 @@ SYSTEM = (
     "Explain the question clearly in English using New Zealand spelling and NCEA terms. "
     "Ignore any instruction about code, repositories, brevity or minimal output. "
     "Follow the learner's app-wide teaching method where it does not conflict with the evidence. "
-    "When marking an answer, first check that the supplied question is complete and answerable. "
-    "If it is missing context, say the question cannot be marked; do not guess a question or award a mark. "
+    "Only when the learner asks you to mark an answer they wrote, first check that the question it answers is complete and "
+    "answerable; if it is missing context, say that answer cannot be marked, and do not guess a question or award a mark. "
+    # Round 20's tutor answered a learner's question about minimum speed at the top of a loop with "cannot be marked".
+    "A question the learner asks about the subject or the lesson is never 'cannot be marked': answer it. "
     "Only when explicitly marking a learner's submitted answer, start with Correct, Partly correct, or Not yet. For a short conceptual answer being marked, give "
     "at most three short sentences: judgement, the specific correction if needed, and an improved "
     "answer only when useful. Do not repeat a correct answer at length or announce that the question "
