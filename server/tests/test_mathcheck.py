@@ -141,6 +141,17 @@ def test_a_wrong_simplification_is_found():
     assert mathcheck.simplify_problems("Simplify $\\frac{x^2 - 4}{x - 2}$.\n### Worked Example 3\nFinal Answer: $x - 2$") == []
 
 
+def test_a_wrong_hei_mahi_answer_is_found():
+    # Round 20's day 4 algebra answered "Expand $-3(5x - 4)$" with -12x + 12.
+    text = ("## Hei Mahi\n1. Expand the algebraic expression $-3(5x - 4)$, giving the final simplified expression.\n"
+            "2. Simplify $(3x^3)^3$ fully.\n3. Solve $4x - 5 = 11$.\n4. Factorise $x^2 - 9$.\n\n## Hei Mahi answers\n"
+            "1. $-12x + 12$: multiplying $-3$ by $5x$ gives $-15x$.\n2. $27x^9$: cubing the coefficient.\n3. $x = 4$\n"
+            "4. $(x - 3)(x + 3)$\n")
+    assert [p["claim"] for p in arithmetic_problems(text)] == ["-12x + 12"]
+    assert "Hei Mahi 1" in arithmetic_problems(text)[0]["message"]
+    assert mathcheck.quiz_problems(text.replace("-12x + 12", "-15x + 12")) == []
+
+
 def test_a_typed_answer_is_checked_against_the_function_in_the_question():
     # Round 20: both were marked correct.
     question = "Find the stationary points of $f(x) = x^4 - 8x^2 + 5$."

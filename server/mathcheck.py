@@ -179,7 +179,7 @@ def arithmetic_problems(text):
                 continue
             if not _close(computed, other, sign == "≈"):
                 problems.append({"claim": f"{expression} {sign} {result}", "computed": round(computed, 6), "stated": evaluate(other)})
-    return problems + carried_problems(text) + derivative_problems(text) + factor_problems(text) + simplify_problems(text) + unit_problems(text) + sign_problems(text)
+    return problems + carried_problems(text) + derivative_problems(text) + factor_problems(text) + simplify_problems(text) + quiz_problems(text) + unit_problems(text) + sign_problems(text)
 
 
 def carried_problems(text):
@@ -417,6 +417,40 @@ def simplify_problems(text):
                                  "message": f"The working simplifies ${asked[1]}$ to ${stated}$, but they are not equal: "
                                             f"they give different values for the same $x$."})
             asked = None
+    return problems
+
+
+def quiz_problems(text):
+    """A Hei Mahi answer that is not the expression its question rewrites: round 20's "1. Expand $-3(5x - 4)$" was answered
+    "1. $-12x + 12$: multiplying $-3$ by $5x$ gives $-15x$". Each numbered question that says expand, simplify or factorise is
+    matched with the answer of the same number, and the answer's first maths has to have the same value at several values of x."""
+    asked, answers, part = {}, {}, None
+    for line in (text or "").splitlines():
+        heading = re.match(r"\s*#{1,6}\s*(.*)", line)
+        if heading:
+            title = heading.group(1).lower()
+            part = "answers" if "hei mahi" in title and "answer" in title else "questions" if "hei mahi" in title else None
+            continue
+        item = re.match(r"\s*(\d{1,2})[.)]\s+(.*)", line)
+        if not part or not item:
+            continue
+        maths = re.findall(r"\$\$?([^$]+)\$", item.group(2))
+        if part == "questions" and re.match(r"(?i)\W*(?:expand|simplify|factori[sz]e)\b", item.group(2)) and maths and "=" not in maths[0]:
+            tree = function_of_x(maths[0])
+            if tree:
+                asked[item.group(1)] = (tree, maths[0].strip())
+        elif part == "answers" and maths:
+            answers[item.group(1)] = maths[0].split("=")[-1].strip()
+    problems = []
+    for number, (tree, question) in asked.items():
+        stated = answers.get(number)
+        answer = function_of_x(stated) if stated else None
+        pairs = [(_at(tree, x), _at(answer, x)) for x in _SAMPLES] if answer else []
+        pairs = [(a, b) for a, b in pairs if a is not None and b is not None]
+        if len(pairs) >= 3 and any(abs(a - b) > 1e-6 * max(1.0, abs(a)) for a, b in pairs):
+            problems.append({"claim": stated, "computed": None, "stated": None,
+                             "message": f"Hei Mahi {number} rewrites ${question}$, but its answer ${stated}$ is not equal to it: "
+                                        f"they give different values for the same $x$."})
     return problems
 
 
