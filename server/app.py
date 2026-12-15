@@ -1060,6 +1060,8 @@ def search_resources(topic_id: int, q: str):
                     replace(plainto_tsquery('english', %s)::text, ' & ', ' | ')::tsquery) DESC, c.id
                 LIMIT 20
             """, (topic_id, q, q)).fetchall()
+    # Round 20's graphs course, all taught, searched its way back to a saved page listing what "graph" can mean.
+    rows = [row for row in rows if not is_disambiguation_page(row[4])] or rows
     return [{"chunk_id": row[0], "resource_id": str(row[1]), "filename": row[2], "page": row[3],
              "content": row[4], "standard_number": row[5]} for row in rows]
 
