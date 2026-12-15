@@ -52,11 +52,11 @@ def draft(explanation, questions):
 frequency_draft = draft('Frequency is waves divided by time. Review the previous frequency mistake.', [
     'Eight waves pass in 20 seconds. Calculate the frequency in Hz. Relevant formulae: $f=N/t$, where $f$ is frequency in Hz, $N$ is wave count and $t$ is time in seconds.',
     'Explain what frequency measures for a repeating wave.',
-    'Explain why a wave count alone is insufficient to calculate frequency.'])
+    'Without looking back, write the key ideas of this lesson about frequency.'])
 chemistry_draft = draft('At fixed temperature, concentration changes collision frequency, not average kinetic energy.', [
     'Explain how increasing concentration affects collision frequency at fixed temperature.',
     'Explain whether increasing concentration at fixed temperature changes average kinetic energy.',
-    'Explain why collision frequency and average kinetic energy are different quantities.'])
+    'Without looking back, write the key ideas of this lesson about collisions.'])
 
 
 try:
