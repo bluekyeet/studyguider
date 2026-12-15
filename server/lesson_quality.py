@@ -268,8 +268,10 @@ def practice_issues(text):
     # reviser put it back after the first draft was checked.
     examples_text = " ".join(re.findall(r"(?ims)^#{2,4} +worked example[^\n]*$(.*?)(?=^#{1,4} |\Z)", teaching))
     # Only equations with numbers in them: a general formula such as $v = u + at$ is meant to be reused.
+    # Round 19 rearranged $E = \frac{1}{2}mv^2$ for v and set it for m: its only numbers, 1 and 2, make it a formula.
+    numbers = lambda f: [int(n) for n in re.findall(r"(?<![_^\d.])\d+", f)]
     shown = {re.sub(r"\s+", "", f) for f in re.findall(r"\$([^$]{6,})\$", examples_text)
-             if "=" in f and len(re.findall(r"(?<![_^\d.])\d+", f)) >= 2}
+             if "=" in f and len(numbers(f)) >= 2 and max(numbers(f)) > 2}
     copied = next(((n, f) for n, body in enumerate(yours, 1) for f in re.findall(r"\$([^$]{6,})\$", body)
                    if re.sub(r"\s+", "", f) in shown), None)
     # Round 19's reviser left a copy in place through three attempts when the issue did not say which Your Turn it was.
