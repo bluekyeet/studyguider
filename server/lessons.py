@@ -210,6 +210,11 @@ def create_lesson_tables(db):
     db.execute("""CREATE TABLE IF NOT EXISTS lesson_progress (
         lesson_id bigint PRIMARY KEY REFERENCES lessons(id) ON DELETE CASCADE,
         section integer NOT NULL, revision integer NOT NULL DEFAULT 1)""")
+    # What the learner asked the tutor about a lesson, so the next lesson can teach what they still did not understand.
+    db.execute("""CREATE TABLE IF NOT EXISTS lesson_questions (
+        id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        lesson_id bigint NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+        question text NOT NULL, asked_at timestamptz NOT NULL DEFAULT now())""")
     # One row per client-supplied Idempotency-Key so a retried manual request cannot save a second lesson.
     db.execute("""CREATE TABLE IF NOT EXISTS lesson_requests (
         request_key text PRIMARY KEY CHECK (length(request_key) BETWEEN 8 AND 128),
@@ -489,6 +494,8 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
             answers = db.execute("""SELECT a.question, a.answer, a.feedback FROM lesson_answers a
                 JOIN lessons l ON l.id = a.lesson_id WHERE l.topic_id = %s
                 ORDER BY a.updated_at DESC LIMIT 20""", (topic_id,)).fetchall()
+            asked = db.execute("""SELECT q.question FROM lesson_questions q JOIN lessons l ON l.id = q.lesson_id
+                WHERE l.topic_id = %s ORDER BY q.asked_at DESC, q.id DESC LIMIT 12""", (topic_id,)).fetchall()
         review_focus = [{"question": row[0][:1000], "concept": row[1], "predicted_recall": row[2],
                          "due_date": str(row[3])} for row in review_rows]
         evidence = {"sources": sources, "standards": standards, **({"exam_questions": exams} if exams else {})}
@@ -556,6 +563,12 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
                        "cases_already_worked are the earlier lessons' problems: a problem of the same form with only the "
                        "numbers changed is not new, so work other cases, such as negatives, other sign patterns, "
                        "coefficients, common factors or harder steps.")
+        if asked:
+            system += (" learner_questions are what the learner asked the tutor while studying the earlier lessons, newest "
+                       "first. Teach each one the earlier lessons did not already answer and that fits this topic, as part of "
+                       "this lesson where it builds on the same skills: explain it, and give it a worked example and a Your "
+                       "Turn when it is a skill or a method rather than a term. Label what the sources do not cover as general "
+                       "knowledge.")
         from lesson_quality import lesson_problems, _cases
         used = sorted(set().union(*(lesson_problems(r[0]) for r in shown))) if shown and not from_beginning else []
         cases = list(dict.fromkeys(p for r in shown for _, _, p in _cases(r[0]))) if shown and not from_beginning else []
@@ -575,7 +588,8 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
                  # Round 19's day 3 and 4 lessons saw only day 2's recap, so they taught day 1 again.
                  "earlier_lessons": [lesson_recap(r[0], 1200) for r in shown[1:]] if previous and not from_beginning else [],
                  "learner_strengths": [{"concept": r[0], "correct_answers": r[1]} for r in strengths],
-                "learner_answers": [{"question": r[0][:2000], "answer": r[1][:4000], "feedback": r[2][:4000]} for r in answers], "teaching_style": style,
+                "learner_answers": [{"question": r[0][:2000], "answer": r[1][:4000], "feedback": r[2][:4000]} for r in answers],
+                **({"learner_questions": [r[0] for r in asked]} if asked else {}), "teaching_style": style,
                 "learning_topic": {"goal": brief["goal"], "lessons_completed": done, "this_is_stage": stage, "phase": brief["phase"],
                            "assessment": brief["assessment"], "outcomes": brief["outcomes"], "other_topics": brief["other_topics"]}},
                 ensure_ascii=False)},

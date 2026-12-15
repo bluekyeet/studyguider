@@ -76,6 +76,8 @@ class Database:
                 self.answer_revision += 1
                 self.saved_answer = (params[3], params[4], params[0], params[1], params[2])
                 self.result = (self.answer_revision,)
+        elif "FROM lesson_questions" in sql:
+            self.result = [(q,) for _, q in reversed(getattr(self, "questions", []))]
         elif "FROM lesson_answers" in sql:
             a = getattr(self, "saved_answer", None)
             self.result = [(a[1], a[2], a[3], a[4], "2026-11-01", self.answer_revision)] if a and a[0] == params[0] else []
@@ -307,6 +309,23 @@ def test_the_next_lesson_builds_on_the_last_one_the_learner_was_shown():
     client.post("/topics/1/lessons", json={"query": "next"})
     recap = [json.loads(m[1]["content"]) for _, m in calls if '"previous_lesson"' in m[1]["content"]][-1]["previous_lesson"]
     assert "Worked example" in recap and "never saw" not in recap
+
+
+def test_what_the_learner_asked_reaches_the_next_lesson():
+    calls = []
+
+    def reply(model, messages, task="general"):
+        calls.append(messages)
+        return SYNTHETIC_LESSON if model == "education" else json.dumps({"pass": True, "issues": []})
+
+    client, db, _ = setup(reply)
+    client.post("/topics/1/lessons", json={"query": "first"})
+    writing = lambda: next(m for m in reversed(calls) if '"teaching_style"' in m[1]["content"])
+    assert "learner_questions" not in json.loads(writing()[1]["content"])
+    db.questions = [(1, "What does core dumped mean?")]
+    client.post("/topics/1/lessons", json={"query": "next"})
+    assert json.loads(writing()[1]["content"])["learner_questions"] == ["What does core dumped mean?"]
+    assert "learner_questions are what the learner asked" in writing()[0]["content"]
 
 
 def test_generation_cannot_promote_missing_practice_despite_reviewer_approval():

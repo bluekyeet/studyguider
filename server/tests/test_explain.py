@@ -47,6 +47,21 @@ def test_explain_returns_explanation():
     assert "explain" in replies
 
 
+def test_a_question_is_kept_for_the_next_lesson():
+    asked = []
+
+    class Recording(FakeDB):
+        def execute(self, sql, params=()):
+            if "INSERT INTO lesson_questions" in sql:
+                asked.append(params)
+            return super().execute(sql, params)
+
+    app = FastAPI()
+    app.include_router(explain_router(Recording, lambda: None, lambda *a, **k: "It means the program crashed."))
+    TestClient(app).post("/lessons/4/explain", json={"question": "  What does core dumped mean? "})
+    assert asked == [(4, "What does core dumped mean?")]
+
+
 def test_explain_paragraph_requires_paragraph_field():
     client, _ = make_client()
     resp = client.post("/lessons/1/explain/paragraph", json={"question": "What is g?"})

@@ -89,6 +89,9 @@ def explain_router(connect, authorised, model_reply, model_reply_stream=None):
     def explain(lesson_id: int, body: ExplainRequest, stream: bool = Query(default=False)):
         row, style = _load(lesson_id)
         topic_id = row[0]
+        # Round 20's learner still did not know what "core dumped" meant after day 2, and day 3 never said.
+        with connect() as db:
+            db.execute("INSERT INTO lesson_questions (lesson_id, question) VALUES (%s, %s)", (lesson_id, body.question.strip()[:2000]))
         payload = _payload(row, style, body.question, body.paragraph)
         if body.history:
             payload["conversation_history"] = [turn.model_dump() for turn in body.history]

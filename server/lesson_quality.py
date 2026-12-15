@@ -22,7 +22,7 @@ _CONTAMINATION = (
     r"(?i)\blazier alternative\s*:",
     # The prompt's own lines: round 20's graphs lesson opened "1) Learning goal, tied to the outcomes or standards in
     # learning_topic.outcomes, in plain words; ...".
-    r"\blearning_topic\.outcomes\b|\b(?:cases_already_worked|problems_already_used|earlier_lessons|learner_answers|completed_lessons|review_focus)\b",
+    r"\blearning_topic\.outcomes\b|\b(?:cases_already_worked|problems_already_used|earlier_lessons|learner_answers|learner_questions|completed_lessons|review_focus)\b",
     # Round 20's programming Your Turns each began "Learning outcome: LO1", the course's label rather than a question.
     r"(?im)^[\s*_]*learning outcomes?[\s*_]*:[\s*_]*LO\s?\d+(?:\s*(?:,|and)\s*LO\s?\d+)*[\s*_.]*$",
 )
