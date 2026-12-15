@@ -129,13 +129,31 @@ def test_hei_mahi_answers_do_not_point_at_other_lessons():
     assert not teaching_depth_issues(full.replace("1. 12.", "1. 12: three groups of four make twelve."))
 
 
+def test_each_your_turn_has_a_worked_twin():
+    full = (HEI_MAHI + "## Explanation\n" + "word " * 1000 + "\n### Worked Example 1\n$x = 3$.\n### Worked Example 2\n$x = 4$.\n"
+            + practice_sections(4))
+    assert any("3 needed, 2 written" in issue for issue in teaching_depth_issues(full))
+    assert not teaching_depth_issues(full.replace("### Your Turn 1", "### Worked Example 3\n$x = 5$.\n### Your Turn 1"))
+
+
 def test_an_assert_is_shown_in_a_program_that_runs():
     full = (HEI_MAHI + "## Explanation\n" + "word " * 1000 + "\n### Worked Example 1\n```c\nassert(x > 0);\n```\n"
-            "### Worked Example 2\n$x = 4$.\n" + practice_sections())
+            "### Worked Example 2\n```c\nint y = 4;\n```\n" + practice_sections())
     assert any("complete program" in issue for issue in teaching_depth_issues(full))
     runnable = full.replace("assert(x > 0);", "#include <assert.h>\nint main(void) { int x = 0; assert(x > 0); }")
     assert not teaching_depth_issues(runnable)
     assert not teaching_depth_issues(full.replace("```c", "```python"))
+
+
+def test_programming_examples_show_code_and_lessons_skip_marking_vocabulary():
+    full = (HEI_MAHI + "## Explanation\n" + "word " * 1000 + "\n### Worked Example 1\n```python\nprint(1)\n```\n"
+            "### Worked Example 2\nThe loop stops one short.\n" + practice_sections(3))
+    assert any("'Worked Example 2'" in issue for issue in teaching_depth_issues(full))
+    assert not teaching_depth_issues(full.replace("stops one short.", "stops one short.\n```python\nfor i in range(3):\n    print(i)\n```"))
+    meta = full.replace("### Worked Example 2", "## Relational Thinking\nLink ideas.\n### Worked Example 2")
+    assert any("'Relational Thinking'" in issue for issue in teaching_depth_issues(meta))
+    depth = full.replace("### Your Turn 1\n", "### Your Turn 1\nExplain at an intermediate depth.\n")
+    assert any("'intermediate depth'" in issue for issue in teaching_depth_issues(depth))
 
 
 def test_grade_labels_are_stripped_or_flagged_after_the_learning_goal():
@@ -151,13 +169,37 @@ def test_your_turn_without_a_worked_example_is_sent_back():
     def reply(model, messages, task):
         calls.append(task)
         if task == "lesson-review":
-            return ('{"pass":true,"issues":[],"coverage":[{"your_turn":1,"worked_example":"Worked Example 1"},'
-                    '{"your_turn":2,"worked_example":null}]}' if len(calls) == 1 else '{"pass":true,"issues":[]}')
-        assert "Your Turn 2 uses a method" in messages[-1]["content"]
+            return ('{"pass":true,"issues":[],"coverage":[{"your_turn":1,"worked_example":"Worked Example 1","steps_not_shown":[]},'
+                    '{"your_turn":2,"worked_example":null},{"your_turn":3,"worked_example":"Worked Example 2",'
+                    '"steps_not_shown":"finding the split"}]}' if len(calls) == 1 else '{"pass":true,"issues":[]}')
+        issues = [i for i in json.loads(messages[-1]["content"])["issues"] if i.startswith("Your Turn")]
+        assert [i[:39] for i in issues] == ["Your Turn 2 needs steps no worked examp", "Your Turn 3 needs steps no worked examp"]
+        assert "(finding the split)" in issues[1]
         return synthetic_lesson()
 
     lesson, review, status = review_and_revise(synthetic_lesson(), {}, reply)
     assert status == "passed" and calls == ["lesson-review", "lesson-revise", "lesson-review"]
+
+
+def test_beginner_blockers_are_sent_back_on_the_first_two_reviews_only():
+    calls = []
+
+    def reply(model, messages, task):
+        calls.append(task)
+        if task == "lesson-review":
+            return '{"pass":true,"issues":[],"beginner_blockers":["\'zero-product rule\' is never explained"]}'
+        issues = json.loads(messages[-1]["content"])["issues"]
+        assert "A beginner would get stuck here; explain it in the lesson: 'zero-product rule' is never explained" in issues
+        return synthetic_lesson()
+
+    lesson, review, status = review_and_revise(synthetic_lesson(), {}, reply)
+    assert status == "passed" and calls == ["lesson-review", "lesson-revise"] * 2 + ["lesson-review"]
+
+
+def test_doubled_heading_marks_are_tidied():
+    assert strip_contamination("### ### Worked Example 1\n## # Summary\n#hashtag") == "### Worked Example 1\n## Summary\n#hashtag"
+    assert strip_contamination("Step 2: ___\\n* Check: $x \\neq 1$\n```c\nprintf(\"\\n\");\n```") == \
+        "Step 2: ___\n* Check: $x \\neq 1$\n```c\nprintf(\"\\n\");\n```"
 
 
 def test_repeated_citations_keep_the_last_in_each_section():
