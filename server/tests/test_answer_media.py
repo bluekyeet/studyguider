@@ -126,6 +126,8 @@ def test_a_lesson_answer_with_a_graph_is_checked_with_its_image():
     assert answer_media.GUIDANCE[:40] in seen["prompt"]
     # A doubt the learner writes in their answer is answered, not passed over as a complete answer.
     assert "answer that doubt directly" in seen["prompt"]
+    # Round 20's mechanics marker gave "F_R = F_c - F_g (or F_g - F_c depending on direction)" for the top of a loop.
+    assert "never 'or the other, depending on direction'" in seen["prompt"]
     assert Image.open(io.BytesIO(seen["image"])).format == "PNG"
 
 

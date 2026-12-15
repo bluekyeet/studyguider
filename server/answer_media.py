@@ -217,7 +217,9 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
                 "learner's own answer to it, already marked (feedback_given): mark only the new step this question asks for, taking the "
                 "learner's earlier result as given and never a worked example's numbers instead; do not re-mark the earlier working, "
                 "and credit correct reasoning that follows from an earlier result even when that result was wrong. "
-                "If the learner says they are unsure of or do not understand something, answer that doubt "
+                "When the learner, or the lesson, gives two forms of a rule that cannot both be right, work out which is right from "
+                "first principles (such as which way each force points) and say so plainly, never 'or the other, depending on "
+                "direction'. If the learner says they are unsure of or do not understand something, answer that doubt "
                 "directly from the lesson rather than calling the answer complete. Praise only what the answer shows. "
                 "Use $...$ LaTeX for maths. Keep it under 200 words. " + GUIDANCE)},
             {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
