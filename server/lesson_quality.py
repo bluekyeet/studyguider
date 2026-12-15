@@ -285,6 +285,15 @@ def teaching_depth_issues(text):
     return issues
 
 
+def _general_formula(f):
+    """Whether some maths is a general formula, such as $x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$ or
+    $m = \\frac{y_2 - y_1}{x_2 - x_1}$, rather than a problem: three letters or more, and every number a power, a
+    subscript, 1 or 2, or a letter's coefficient. Round 20 sent lessons back for reusing these as if they were cases."""
+    letters = set(re.findall(r"[A-Za-z]", re.sub(r"\\text\{[^}]*\}|\\[A-Za-z]+", "", f)))
+    loose = [n for n in re.findall(r"(?<![_^\d.])\d+(?![\d.]*[A-Za-z])", re.sub(r"\\[A-Za-z]+", " ", f)) if int(n) > 2]
+    return len(letters) >= 3 and not loose
+
+
 def practice_issues(text):
     """A Your Turn that copies a worked example, checked on every attempt."""
     # Round 20's graphs Your Turn 3 copied a worked example word for word, but its money, $\$90$, paired the dollars wrongly.
@@ -300,7 +309,7 @@ def practice_issues(text):
     # Every piece of maths is paired up, short ones too: skipping $120$ paired its closing dollar with the next one.
     maths = lambda t: [f for pair in re.findall(r"\$\$(.+?)\$\$|\$([^$]+)\$", t, re.S) for f in pair if len(f) >= 6]
     shown = {re.sub(r"\s+", "", f) for f in maths(examples_text)
-             if "=" in f and "," not in f and len(numbers(f)) >= 2 and max(numbers(f)) > 2}
+             if "=" in f and "," not in f and len(numbers(f)) >= 2 and max(numbers(f)) > 2 and not _general_formula(f)}
     copied = next(((n, f) for n, body in enumerate(yours, 1) for f in maths(body)
                    if re.sub(r"\s+", "", f) in shown), None)
     # Round 19's reviser left a copy in place through three attempts when the issue did not say which Your Turn it was.
@@ -363,7 +372,7 @@ def lesson_problems(text):
     maths = (re.sub(r"\s+", "", f) for line in "\n".join(parts).splitlines() for f in re.findall(r"\$([^$]+)\$", line))
     numbers = lambda f: [int(n) for n in re.findall(r"(?<![_^\d.])\d+", f)]
     return {f for f in maths if len(f) >= 8 and "," not in f and re.search(r"[a-z]", re.sub(r"\\[a-z]+", "", f), re.I)
-            and len(numbers(f)) >= 2 and max(numbers(f)) > 2}
+            and len(numbers(f)) >= 2 and max(numbers(f)) > 2 and not _general_formula(f)}
 
 
 def repeat_issues(text, earlier=()):
@@ -412,7 +421,8 @@ def _cases(text):
     cases = []
     for heading, body in re.findall(r"(?ims)^#{2,4} +((?:worked example|your\s+turn)[^\n]*)$(.*?)(?=^#{1,4} |\Z)", text.replace("\\$", "")):
         maths = [re.sub(r"\s+", "", f) for line in body.splitlines() for f in re.findall(r"\$([^$]+)\$", line)]
-        maths = [f for f in maths if len(f) >= 5 and re.search(r"\d", f) and re.search(r"[a-z]", re.sub(r"\\[a-z]+", "", f), re.I)]
+        maths = [f for f in maths if len(f) >= 5 and re.search(r"\d", f) and re.search(r"[a-z]", re.sub(r"\\[a-z]+", "", f), re.I)
+                 and not _general_formula(f)]
         if maths:
             cases.append((heading.strip(), re.sub(r"\d+(?:\.\d+)?", "#", maths[0]), maths[0]))
     return cases

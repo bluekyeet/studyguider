@@ -348,6 +348,31 @@ def test_second_thoughts_left_in_the_text_are_flagged(text, flagged):
 
 
 
+@pytest.mark.parametrize("maths, formula", [
+    ("x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}", True),
+    ("m=\\frac{y_2-y_1}{x_2-x_1}", True),
+    ("s = ut + \\frac{1}{2}at^2", True),
+    ("v = u + at = 0 + 3 \\times 4", False),
+    ("3x^2 + 5x - 2 = 0", False),
+    ("y = 15x + 60", False),
+    ("\\frac{15a^6}{10a^4}", False),
+])
+def test_a_general_formula_is_not_a_problem(maths, formula):
+    from lesson_quality import _general_formula
+    assert _general_formula(maths) is formula
+
+
+def test_reusing_a_formula_is_not_a_repeat_or_a_copy():
+    day1 = ("### Worked Example 1\nUse $m=\\frac{y_2-y_1}{x_2-x_1}$ on $(1, 2)$ and $(3, 8)$.\n"
+            "### Worked Example 2\nSolve with $x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$ for $2x^2 + 5x - 3 = 0$.\n")
+    day2 = ("### Worked Example 1\nWith $x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$, solve $3x^2 - 7x + 1 = 0$.\n"
+            "### Your Turn 1\nUse $m=\\frac{y_2-y_1}{x_2-x_1}$ for $(-4, 5)$ and $(2, -7)$.\n"
+            "### Your Turn 2\nUse $x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$ to solve $5x^2 + 2x - 6 = 0$.\n"
+            "### Your Turn 3\nWrite down the key ideas.\n")
+    assert repeat_issues(day2, [day1]) == []
+    assert practice_issues(day2) == []
+
+
 def test_the_prompts_numbering_is_removed_from_headings():
     assert strip_heading_numbers("## 1) Learning goal\nStep 1) add 3.\n### 12) Summary") == "## Learning goal\nStep 1) add 3.\n### Summary"
 
