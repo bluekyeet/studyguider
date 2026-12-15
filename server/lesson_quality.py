@@ -104,7 +104,8 @@ _DRAFT_TEXT = re.compile(r"(?i)\bwait,? (?:let(?:'|’)?s|let us|let me|that(?:'
                          # examine ...) Let us look at the standard NCEA form ... (or working from the standard evidence form ...),
                          # let us expand carefully"; an earlier one had "(Note: If the numerator was ...)".
                          r"\(note:\s*(?:alternatively\b|if the (?:numerator|denominator|equation|question|table) (?:was|were)\b)|"
-                         r"\bstandard (?:ncea|evidence) form\b|\b(?:let(?:'|’)?s|let us) (?:expand|calculate|redo) (?:this |it )?carefully\b")
+                         r"\bstandard (?:ncea|evidence) form\b|\b(?:let(?:'|’)?s|let us) (?:expand|calculate|redo) (?:this |it )?carefully\b|"
+    r"\b(?:let(?:'|’)?s|let us) also examine the general\b|\bthough both (?:roots|solutions|values) are valid\b")
 
 
 _GRADE = r"(?:Not Achieved|Achieved|Merit|Excellence)"
@@ -318,9 +319,13 @@ def practice_issues(text):
     # Every piece of maths is paired up, short ones too: skipping $120$ paired its closing dollar with the next one.
     maths = lambda t: [f for pair in re.findall(r"\$\$(.+?)\$\$|\$([^$]+)\$", t, re.S) for f in pair if len(f) >= 6]
     shown = {re.sub(r"\s+", "", f) for f in maths(examples_text)
-             if "=" in f and "," not in f and len(numbers(f)) >= 2 and max(numbers(f)) > 2 and not _general_formula(f)}
+             if re.search(r"[=<>]|\\[lg]eq?\b", f) and "," not in f and len(numbers(f)) >= 2 and max(numbers(f)) > 2
+             and not _general_formula(f)}
+    # Round 20's differentiation Your Turn 1 was a worked example's cubic with only the constant changed: the same working.
+    near = lambda a, b: a == b or (re.sub(r"\d+", "#", a) == re.sub(r"\d+", "#", b) and len(re.findall(r"\d+", a)) >= 5
+                         and sum(x != y for x, y in zip(re.findall(r"\d+", a), re.findall(r"\d+", b))) <= 1)
     copied = next(((n, f) for n, body in enumerate(yours, 1) for f in maths(body)
-                   if re.sub(r"\s+", "", f) in shown), None)
+                   if any(near(re.sub(r"\s+", "", f), s) for s in shown)), None)
     # Round 19's reviser left a copy in place through three attempts when the issue did not say which Your Turn it was.
     issues = [f"Your Turn {copied[0]} repeats a worked example's ${copied[1]}$; practise the same method on a different "
               f"problem with different values."] if copied else []

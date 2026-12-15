@@ -194,6 +194,15 @@ def test_outputs_match_code_and_your_turns_do_not_copy_examples():
     assert not practice_issues(full.replace("Explain what frequency", "Use $v = u + at$ to explain what frequency"))
     copied = full.replace("### Your Turn 2\n", "### Your Turn 2\nSolve $2x^2 - 7x + 3 = 0$.\n")
     assert any("Your Turn 2 repeats a worked example's $2x^2 - 7x + 3 = 0$" in issue for issue in practice_issues(copied))
+    # An inequality is a problem too, and a cubic with only its constant changed is worked the same way.
+    inequality = full.replace("Solve $x + 4 = 9$.", "Solve $2x^2 - 7x + 5 < 0$.").replace(
+        "### Your Turn 2\n", "### Your Turn 2\nSolve $2x^2 - 7x + 5 < 0$.\n")
+    assert any("Your Turn 2 repeats" in issue for issue in practice_issues(inequality))
+    cubic = full.replace("Solve $x + 4 = 9$.", "Classify $f(x) = x^3 - 3x^2 - 9x + 1$.")
+    assert any("Your Turn 2 repeats" in issue for issue in practice_issues(
+        cubic.replace("### Your Turn 2\n", "### Your Turn 2\nClassify $f(x) = x^3 - 3x^2 - 9x + 5$.\n")))
+    assert not practice_issues(cubic.replace("### Your Turn 2\n", "### Your Turn 2\nClassify $f(x) = x^3 - 6x^2 + 9x + 5$.\n"))
+    assert not practice_issues(full.replace("### Your Turn 2\n", "### Your Turn 2\nSolve $x + 4 = 7$.\n"))
     energy = full.replace("Solve $x + 4 = 9$.", "Make $v$ the subject of $E = \\frac{1}{2}mv^2$.").replace(
         "### Your Turn 2\n", "### Your Turn 2\nMake $m$ the subject of $E = \\frac{1}{2}mv^2$.\n")
     assert not practice_issues(energy)
@@ -347,6 +356,7 @@ def test_citations_wrapped_in_round_brackets_are_unwrapped():
     ("*(Note: Alternatively, examine the second fraction's numerator first.)* Let us look at the standard NCEA form.", True),
     ("$3t(3)$ becomes $9t$ (or working from the standard evidence form), let us expand carefully: $3t + 3t - 15$.", True),
     ("*(Note: It is completely fine if you do not know the answers yet!)*", False),
+    ("we reject $x = -\\sqrt{6}$ (though both roots are valid algebraically). Let us also examine the general approach.", True),
 ])
 def test_second_thoughts_left_in_the_text_are_flagged(text, flagged):
     assert bool(draft_text_issues(text)) is flagged
