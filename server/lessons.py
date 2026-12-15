@@ -559,6 +559,12 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
         from lesson_quality import lesson_problems, _cases
         used = sorted(set().union(*(lesson_problems(r[0]) for r in shown))) if shown and not from_beginning else []
         cases = list(dict.fromkeys(p for r in shown for _, _, p in _cases(r[0]))) if shown and not from_beginning else []
+        # Round 20's day 1 programming taught C and day 2 switched to Java without teaching it.
+        from lesson_quality import _LANGS, _languages
+        langs = {_LANGS[l] for r in shown for l in _languages(r[0])} if shown else set()
+        if len(langs) == 1:
+            system += (f" The earlier lessons wrote every program in {next(iter(langs))}: write this lesson's programs in "
+                       f"{next(iter(langs))} too, using only syntax and library features the lessons have taught or this one teaches.")
         report("writing", "Writing the lesson")
         lesson = model_reply("education", [
             {"role": "system", "content": system},

@@ -214,6 +214,12 @@ def test_outputs_match_code_and_your_turns_do_not_copy_examples():
     assert not practice_issues(listed)
     inside = full.replace("### Your Turn 2\n", "### Your Turn 2\n**Worked Example for Your Turn 2:**\nSolve $x + 1 = 2$.\n")
     assert any("Your Turn 2 contains a worked example" in issue for issue in practice_issues(inside))
+    template = full.replace("### Your Turn 1\n", "### Worked Example for Your Turn 1\nStep 1: add.\n### Your Turn 1\n", 1)
+    assert any("'Worked Example for Your Turn 1' gives" in issue for issue in practice_issues(template))
+    question = "A shop sells pens for three dollars each and books for eight dollars each; find what five pens and two books cost.\n"
+    twice = full.replace("### Your Turn 1\n", "### Your Turn 1\n" + question, 1).replace("### Your Turn 2\n", "### Your Turn 2\n" + question, 1)
+    assert any("Your Turn 2 is Your Turn 1 again" in issue for issue in practice_issues(twice))
+    assert not any("again;" in issue for issue in practice_issues(full))
     # A problem an earlier lesson worked or set is sent back; a general formula is meant to be reused.
     yesterday = "### Your Turn 3\nSolve $2x^2 - 7x + 3 = 0$ and use $v = u + at$.\n"
     assert any("$2x^2-7x+3=0$ in Worked Example 1 was" in issue for issue in repeat_issues(full, [yesterday]))
@@ -230,6 +236,16 @@ def test_outputs_match_code_and_your_turns_do_not_copy_examples():
     day2 = "### Worked Example 1\nSolve $x^2 + 9x + 20 = 0$.\n### Your Turn 1\nSolve $5x + 7 = 22$.\n"
     assert any("Worked Example 1 ($x^2+9x+20=0$, like $x^2+7x+10=0$)" in i for i in repeat_issues(day2, [day1]))
     assert not repeat_issues(day2.replace("5x + 7", "5x - 7"), [day1])
+    # A given measurement is data, not a case, and a unit is not a variable.
+    masses = ("### Worked Example 1\nA cart of mass $m = 2.45\\,\\text{kg}$ moves.\n"
+              "### Your Turn 1\nA bob of mass $12.5\\,\\text{kg}$ swings.\n")
+    assert not repeat_issues(masses, [masses.replace("2.45", "0.120").replace("12.5", "3.50")])
+    # A course taught in one language keeps to it.
+    c_day = "### Worked Example 1\n```c\nprintf(\"%d\", 1);\n```\n"
+    java_day = "### Worked Example 1\n```java\nSystem.out.println(1);\n```\n"
+    assert any("taught this course in C," in issue for issue in repeat_issues(java_day, [c_day]))
+    assert not any("taught this course" in issue for issue in repeat_issues(c_day, [c_day]))
+    assert not any("taught this course" in issue for issue in repeat_issues(java_day, [c_day, java_day]))
     assumed = full.replace("## Explanation\n", "## Explanation\nThis lesson assumes you already know loops.\n")
     assert any("builds on" in issue for issue in teaching_depth_issues(assumed))
     headings = "This lesson builds on Sections: Worked Example 1: Loops, recapped below.\n" + full

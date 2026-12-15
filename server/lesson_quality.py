@@ -351,6 +351,22 @@ def practice_issues(text):
                  if any(_alike(code, shown, 0.9) for shown in programs)), None)
     issues += [f"Your Turn {twin}'s program is a worked example's program again; set a different program, bug or input "
                f"for the learner to work on."] if twin else []
+    # Round 20's programming Your Turn 4 was Your Turn 1 again, the same program and question.
+    # Two Your Turns asking the same thing of different numbers are practice, so the maths has to match too, or the
+    # program has to be the same shape under new names.
+    prose = [re.findall(r"\w+", re.sub(r"(?s)```.*?```|\$[^$]*\$", " ", body).lower()) for body in yours]
+    sums = [sorted(re.sub(r"\s+", "", f) for f in re.findall(r"\$([^$]+)\$", body)) for body in yours]
+    code = [_programs(body) for body in yours]
+    same = next(((i, j) for j in range(len(yours)) for i in range(j) if len(prose[j]) >= 10 and (
+        (sums[i] == sums[j] and _alike(prose[i], prose[j], 0.85))
+        or (code[i] and code[j] and _alike(code[i][0], code[j][0], 0.9, anonymous=True) and _alike(prose[i], prose[j], 0.6)))),
+        None)
+    issues += [f"Your Turn {same[1] + 1} is Your Turn {same[0] + 1} again; set a different problem that practises "
+               f"another part of the lesson."] if same else []
+    # Round 20's mechanics had "### Worked Example for Your Turn 2", the Your Turn's steps with other numbers just before it.
+    for_turn = re.findall(r"(?im)^#{2,4} +(worked example[^\n]*\bfor\s+your\s+turn[^\n]*)$", text)
+    issues += [f"'{h.strip()}' gives a Your Turn's working away before the learner tries it; make it a numbered worked "
+               f"example on a different case that teaches the method, not a template for one Your Turn." for h in for_turn[:2]]
     return issues + [f"Your Turn {n} contains a worked example; move it into the teaching under its own '### Worked Example' "
                      f"heading before Your Turn 1, and leave the Your Turn as the question alone." for n in inside[:2]]
 
@@ -369,6 +385,15 @@ def _programs(text):
               for lang, code in blocks if lang.lower() not in ("text", "output", "console", "plaintext", "txt", "shell", "bash")]
     # A few lines are too short to tell one program from another.
     return [t for t in tokens if len(t) >= 20]
+
+
+_LANGS = {"c": "C", "c++": "C++", "cpp": "C++", "java": "Java", "python": "Python", "py": "Python",
+          "javascript": "JavaScript", "js": "JavaScript", "csharp": "C#", "c#": "C#"}
+
+
+def _languages(text):
+    """The programming languages named on a lesson's code fences."""
+    return {l.lower() for l in re.findall(r"(?m)^\s*```[ \t]*([\w+#-]+)", text) if l.lower() in _LANGS}
 
 
 def _alike(a, b, ratio, anonymous=False):
@@ -424,6 +449,13 @@ def repeat_issues(text, earlier=()):
                 _alike(code, old, 0.9, anonymous=True) for code in _programs(body) for old in old_code):
             issues.append(f"The program in {heading.strip()} is an earlier lesson's program again under new names or "
                           f"numbers; replace it with a new program, bug or task the learner has not met.")
+    # Round 20's day 1 programming taught C and day 2 switched to Java classes and annotations it never taught.
+    old_langs = {_LANGS.get(l, l) for lesson in earlier for l in _languages(lesson)}
+    new_langs = {_LANGS.get(l, l) for l in _languages(text)}
+    if len(old_langs) == 1 and new_langs and new_langs != old_langs:
+        issues.append(f"Earlier lessons taught this course in {next(iter(old_langs))}, but this lesson's code is in "
+                      f"{', '.join(sorted(new_langs))}; write every program in {next(iter(old_langs))} so it builds on "
+                      f"what the learner already knows.")
     # Round 19's day 4 Hei Mahi asked day 2's "What is debug code?" word for word.
     old_questions = [q for lesson in earlier for q in _hei_mahi_questions(lesson)]
     asked = [q for q in _hei_mahi_questions(text) if any(_alike(q.split(), old.split(), 0.9) for old in old_questions)]
@@ -449,8 +481,11 @@ def _cases(text):
     cases = []
     for heading, body in re.findall(r"(?ims)^#{2,4} +((?:worked example|your\s+turn)[^\n]*)$(.*?)(?=^#{1,4} |\Z)", text.replace("\\$", "")):
         maths = [re.sub(r"\s+", "", f) for line in body.splitlines() for f in re.findall(r"\$([^$]+)\$", line)]
-        maths = [f for f in maths if len(f) >= 5 and re.search(r"\d", f) and re.search(r"[a-z]", re.sub(r"\\[a-z]+", "", f), re.I)
-                 and not _general_formula(f)]
+        # Round 20's mechanics was sent back for "$m = 2.45\,\text{kg}$, like $m = 0.120\,\text{kg}$" and "$12.5\,\text{kg}$":
+        # a given measurement is data, not a kind of problem, and a unit is not a variable.
+        bare = lambda f: re.sub(r"\\(?:text|mathrm)\{[^{}]*\}|\\[,;!]|\\[a-z]+", "", f, flags=re.I)
+        maths = [f for f in maths if len(f) >= 5 and re.search(r"\d", f) and re.search(r"[a-z]", bare(f), re.I)
+                 and not re.fullmatch(r"[A-Za-z](?:_\{?\w+\}?)?=-?[\d.]+", bare(f)) and not _general_formula(f)]
         if maths:
             cases.append((heading.strip(), re.sub(r"\d+(?:\.\d+)?", "#", maths[0]), maths[0]))
     return cases
