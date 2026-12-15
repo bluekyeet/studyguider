@@ -218,7 +218,9 @@ def teaching_depth_issues(text):
     practice = len(re.findall(r"(?im)^#{1,3} your\s+turn\b", text)) - 1
     if ("$" in text or "`" in text) and examples and examples < practice:
         issues.append(f"Write a worked example for each Your Turn except the free-recall one ({practice} needed, {examples} "
-                      "written): the same method on different values, with the same kind of harder case the question asks for.")
+                      "written): the same method on different values, with the same kind of harder case the question asks for, "
+                      "each under a '### Worked Example N: <skill>' heading with the others, before Common mistakes, never "
+                      "titled for a Your Turn.")
     if not re.search(r"(?im)^#{1,3} +hei mahi\s*$", teaching):
         issues.append("Start with a '## Hei Mahi' do-now: three to five quick questions on the previous lesson and today's "
                       "ideas, answered in a '## Hei Mahi answers' section straight after.")
@@ -568,7 +570,7 @@ def review_and_revise(lesson, evidence, model_reply, progress=None, earlier=()):
                     verdict["pass"] = False
                     verdict["issues"].append(f"Your Turn {entry.get('your_turn')} needs steps no worked example shows"
                                              + (f" ({'; '.join(missing)[:300]})" if missing else "")
-                                             + "; add a worked example of the same kind to the teaching, under its own heading before Your Turn 1, or change the question.")
+                                             + "; add a worked example of the same kind to the teaching, under its own '### Worked Example N: <skill>' heading with the others before Common mistakes, or change the question.")
                     last_review = json.dumps(verdict)
             # Haiku raters kept naming beginner blockers the reviewer passed; reading as a beginner sends them back too.
             # They are asked for on the first two reviews only, so a reviewer's taste never flags a lesson by itself.

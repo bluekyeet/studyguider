@@ -97,6 +97,26 @@ def test_right_derivatives_and_things_that_are_not_derivatives_pass(text):
     assert mathcheck.derivative_problems(text) == []
 
 
+def test_a_wrong_factorisation_is_found():
+    # Round 20's differentiation lesson: x^2(6 - x^2) is x^2 times -x^2 + 6 rearranged, not -x^2 + 6.
+    text = "$$-x^2 + 6 = 0$$\nFactorise the expression by taking out $x^2$:\n$$x^2(6 - x^2) = 0$$"
+    assert "not the same expression" in arithmetic_problems(text)[0]["message"]
+    assert mathcheck.factor_problems(r"Factorise $x^2 + 5x + 6 = 0$ to get $(x + 1)(x + 6) = 0$.")
+
+
+@pytest.mark.parametrize("text", [
+    "$$x^2 - 5x + 6 = 0$$\nFactorise:\n$$(x - 2)(x - 3) = 0$$",
+    r"Factorise $x^2 + 5x + 6 = 0$ to get $(x + 2)(x + 3) = 0$.",
+    "$$2x^2 - 8 = 0$$\nTake out the common factor 2: $2(x - 2)(x + 2) = 0$",
+    "$$-x^2 + 6 = 0$$\nFactorise as a difference of squares: $(\\sqrt{6} - x)(\\sqrt{6} + x) = 0$",
+    # The zero-product step after factorising is not a factorisation.
+    "Factorise: $(x - 2)(x + 7) = 0$\nSo $x - 2 = 0$ or $x + 7 = 0$.",
+    "$$x^2 + x - 12 = 0$$\nFactorise $x^2 + 5x + 6 = 0$:\n$$(x + 2)(x + 3) = 0$$",
+])
+def test_right_factorisations_pass(text):
+    assert mathcheck.factor_problems(text) == []
+
+
 def test_nothing_unsafe_is_ever_evaluated():
     assert mathcheck.evaluate("__import__('os').system('echo hi')") is None
     assert mathcheck.evaluate("9 ** 9 ** 9") is None

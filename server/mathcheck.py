@@ -179,7 +179,7 @@ def arithmetic_problems(text):
                 continue
             if not _close(computed, other, sign == "≈"):
                 problems.append({"claim": f"{expression} {sign} {result}", "computed": round(computed, 6), "stated": evaluate(other)})
-    return problems + carried_problems(text) + derivative_problems(text) + unit_problems(text)
+    return problems + carried_problems(text) + derivative_problems(text) + factor_problems(text) + unit_problems(text)
 
 
 def carried_problems(text):
@@ -349,6 +349,47 @@ def derivative_problems(text):
                                                     f"differentiates: at x = {x:g} the derivative is {_number(slope)}, while this gives {_number(stated)}."})
                     elif len(checked) >= 3:
                         known[letter][order] = tree
+    return problems
+
+
+def factor_problems(text):
+    """A factorised form that is not the expression it factorises: round 20's "$$-x^2 + 6 = 0$$ Factorise the expression by
+    taking out $x^2$: $$x^2(6 - x^2) = 0$$". After a line that says it factorises, the next "... = 0" has to be a constant
+    times the latest "... = 0" before it, checked at several values of x."""
+    problems, last, pending = [], None, 0
+    for line in (text or "").splitlines():
+        if re.match(r"\s*#{1,6}\s", line) or re.match(r"\s*\d{1,2}[.)]\s", line):
+            last, pending = None, 0
+        says = re.search(r"(?i)factori[sz]|taking out|take out|factor out", line)
+        if re.search(r"(?i)mistake|\bwrong|incorrect|\berror|instead of", line):
+            says = None
+        named = False
+        for match in re.finditer(r"\$\$?([^$]+)\$\$?", line):
+            pieces = re.sub(r"\\[,;:! ]", " ", match.group(1)).split("=")
+            tree = function_of_x(pieces[0]) if len(pieces) == 2 and pieces[1].strip() == "0" else None
+            if tree is None:
+                continue
+            # "Factorise $x^2 - 5x + 6 = 0$:" names the equation to factorise, so only one on a later line is its factorised form.
+            same_line = says and match.start() > says.end()
+            # A factorised form has brackets; "$x - 2 = 0$" after "$(x - 2)(x + 7) = 0$" is the zero-product step.
+            if (pending or same_line) and last and "(" in pieces[0]:
+                ratios = []
+                for x in _SAMPLES:
+                    before, after = _at(last[0], x), _at(tree, x)
+                    if before is not None and after is not None and abs(before) > 1e-6:
+                        ratios.append(after / before)
+                differs = len(ratios) >= 3 and max(ratios) - min(ratios) > 1e-6 * max(1.0, max(abs(r) for r in ratios))
+                if differs and (pending or named):
+                    problems.append({"claim": f"{pieces[0].strip()} = 0", "computed": None, "stated": None,
+                                     "message": f"The working factorises ${last[1]} = 0$ as ${pieces[0].strip()} = 0$, but that "
+                                                f"is not the same expression: expanding it does not give back ${last[1]}$."})
+                if not differs or pending or named:
+                    says, pending = None, 0
+            # "Factorise $x^2 + 5x + 6 = 0$ to get $(x + 2)(x + 3) = 0$": the first names it, the next factorises it.
+            named = bool(says and match.start() > says.end() and not pending)
+            last = (tree, pieces[0].strip())
+        # The factorised form is on one of the next two lines.
+        pending = 3 if says and last else max(pending - 1, 0)
     return problems
 
 
