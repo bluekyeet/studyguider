@@ -188,8 +188,8 @@ def test_outputs_match_code_and_your_turns_do_not_copy_examples():
     printed = silent.replace("// runs", 'std::cout << "run " << i;')
     assert not any("exactly what the code" in issue for issue in teaching_depth_issues(printed))
     mixed = printed.replace("### Worked Example 2", "```java\nassert x > 0;\n```\n### Worked Example 2")
-    assert any("mix cpp, java" in issue for issue in practice_issues(mixed))
-    assert not any("mix" in issue for issue in practice_issues(printed.replace("```cpp", "```c++")))
+    assert any("mix cpp, java" in issue for issue in teaching_depth_issues(mixed))
+    assert not any("mix" in issue for issue in teaching_depth_issues(printed.replace("```cpp", "```c++")))
 
 
 def test_grade_labels_are_stripped_or_flagged_after_the_learning_goal():

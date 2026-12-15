@@ -231,6 +231,13 @@ def teaching_depth_issues(text):
     if re.search(r"(?i)builds on", opening) and re.search(r"(?i)\bsections?\b|worked example|your turn", opening):
         issues.append("Say what the lesson builds on as skills in plain words (such as 'writing a loop and printing values'), "
                       "not as section or worked example names.")
+    # Round 14's raters found C, C++ and Java in one short lesson too much for a beginner. Asked once only: round 16's
+    # sources taught JUnit in Java beside asserts in C++, and blocking that left a sound lesson flagged.
+    languages = {{"c++": "cpp", "js": "javascript"}.get(name, name) for name in
+                 re.findall(r"(?im)^\s*```\s*(c|c\+\+|cpp|java|python|javascript|js|csharp)\s*$", text)}
+    if len(languages) > 1:
+        issues.append(f"The programs mix {', '.join(sorted(languages))}; write every program in one of them (asserts and unit "
+                      "tests exist in each) so a beginner learns one set of syntax.")
     yours = re.findall(r"(?ims)^#{1,3} your\s+turn[^\n]*$(.*?)(?=^#{1,3} |\Z)", text)[:-1]
     # Round 12's programming Your Turns only asked for explanations, so nobody traced or fixed any code.
     if re.search(r"(?im)^\s*```\s*(?:c|c\+\+|cpp|java|python|javascript|js|csharp)\s*$", teaching) and yours \
@@ -241,7 +248,7 @@ def teaching_depth_issues(text):
 
 
 def practice_issues(text):
-    """Your Turns that copy a worked example and programs in several languages, checked on every attempt."""
+    """A Your Turn that copies a worked example, checked on every attempt."""
     teaching = re.split(r"(?im)^#{1,3} your\s+turn\b", text, maxsplit=1)[0]
     yours = re.findall(r"(?ims)^#{1,3} your\s+turn[^\n]*$(.*?)(?=^#{1,3} |\Z)", text)[:-1]
     # Round 12's Your Turn 4 was Worked Example 7's equation, so learners copied instead of practising; round 14's
@@ -251,15 +258,7 @@ def practice_issues(text):
     shown = {re.sub(r"\s+", "", f) for f in re.findall(r"\$([^$]{6,})\$", examples_text)
              if "=" in f and len(re.findall(r"(?<![_^\d.])\d+", f)) >= 2}
     copied = next((f for body in yours for f in re.findall(r"\$([^$]{6,})\$", body) if re.sub(r"\s+", "", f) in shown), None)
-    issues = [f"A Your Turn repeats a worked example's ${copied}$; practise the same method on different values."] if copied else []
-    # Round 14's raters found C, C++ and Java in one short lesson too much for a beginner, and round 15's rewrite kept
-    # Python and Java after one request.
-    languages = {{"c++": "cpp", "js": "javascript"}.get(name, name) for name in
-                 re.findall(r"(?im)^\s*```\s*(c|c\+\+|cpp|java|python|javascript|js|csharp)\s*$", text)}
-    if len(languages) > 1:
-        issues.append(f"The programs mix {', '.join(sorted(languages))}; write every program in one of them (asserts and unit "
-                      "tests exist in each) so a beginner learns one set of syntax.")
-    return issues
+    return [f"A Your Turn repeats a worked example's ${copied}$; practise the same method on different values."] if copied else []
 
 
 def formula_issues(text):
