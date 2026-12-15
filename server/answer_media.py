@@ -148,6 +148,25 @@ def model_mark(model_reply, model_reply_vision, model, messages, task, image):
     return model_reply_vision(model, prompt, image, task=task)
 
 
+def _words(text):
+    return re.sub(r"[^a-z0-9]+", "", (text or "").lower())
+
+
+def earlier_turns(lesson, question, saved):
+    """The earlier Your Turns a question builds on ("Building on Your Turn 2"), each with the learner's saved answer to it.
+    saved is (question, answer) rows; the saved question is the Your Turn's text, matched to its section in the lesson."""
+    current = {int(n) for n in re.findall(r"(?im)^#{1,6}\s*Your Turn\s+(\d+)", question or "")}
+    found = []
+    for number in sorted({int(n) for n in re.findall(r"(?i)\bYour Turn\s+(\d+)", question or "")} - current):
+        section = re.search(rf"(?ims)^#{{1,6}}\s*Your Turn\s+{number}\b[^\n]*\n(.*?)(?=^#{{1,6}}\s|\Z)", lesson or "")
+        if not section:
+            continue
+        body = section.group(1).strip()
+        answer = next((a for q, a in saved if _words(q)[:80] and _words(q)[:80] in _words(body)), None)
+        found.append({"your_turn": number, "question": body[:4000], "learner_answer": for_marker(answer)[:6000] if answer else None})
+    return found
+
+
 class LessonCheck(BaseModel):
     question: str = Field(min_length=1, max_length=20000)
     answer: str = Field(min_length=1, max_length=50000, pattern=r"\S")
@@ -170,11 +189,18 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
         with connect() as db:
             row = db.execute("""SELECT l.lesson, l.sources, s.name FROM lessons l JOIN topics t ON t.id = l.topic_id
                 JOIN subjects s ON s.id = t.subject_id WHERE l.id = %s""", (lesson_id,)).fetchone()
+            # Round 20's "Building on Your Turn 2" answer was marked against a worked example's equation, not the learner's own.
+            earlier = []
+            if row and re.search(r"(?i)\bYour Turn\s+\d", body.question):
+                saved = db.execute("SELECT question, answer FROM lesson_answers WHERE lesson_id = %s", (lesson_id,)).fetchall()
+                earlier = earlier_turns(row[0], body.question, saved or [])
         if not row:
             raise HTTPException(404, "Lesson not found")
         payload = {"subject": row[2], "question": body.question, "answer": for_marker(body.answer),
                    "lesson": row[0][:30000], "sources": [{"page": s.get("page"), "content": str(s.get("content", ""))[:3000]}
                                                           for s in (row[1] or [])[:8] if isinstance(s, dict)]}
+        if earlier:
+            payload["builds_on"] = earlier
         # Round 20's marker called "f'(x) = 4x^3 - 8x" for x^4 - 8x^2 + 5 correct, so the working is also checked in code.
         found = mathcheck.answer_problems(body.question, payload["answer"])
         if found:
@@ -186,7 +212,10 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
                 "and the next step. Recompute each derivative, factorisation and calculation in the working yourself before calling "
                 "it right. errors_found_by_code, when present, lists errors in the learner's working found by checking it in code: "
                 "confirm each against the answer, and an answer with one that holds is not correct; explain it and what it changes "
-                "later in the working. If the learner says they are unsure of or do not understand something, answer that doubt "
+                "later in the working. builds_on, when present, gives each earlier Your Turn this question builds on and the "
+                "learner's own answer to it: judge this answer from the learner's earlier result (check that result yourself), never "
+                "from a worked example's numbers, and if the earlier result was wrong, credit correct reasoning that follows from it. "
+                "If the learner says they are unsure of or do not understand something, answer that doubt "
                 "directly from the lesson rather than calling the answer complete. Praise only what the answer shows. "
                 "Use $...$ LaTeX for maths. Keep it under 200 words. " + GUIDANCE)},
             {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},

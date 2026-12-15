@@ -157,3 +157,31 @@ def test_drawing_references_are_found_when_a_json_writer_escapes_the_slashes():
     escaped = '{"parts":{"(a)":"![Drawing 1](\/answer-images\/42)","(b)":"![Graph 1](\/answer-images\/43)"}}'
     assert answer_media.refs(escaped) == [("Drawing 1", 42), ("Graph 1", 43)]
     assert "answer-images" not in answer_media.for_marker(escaped)
+
+
+def test_a_your_turn_that_builds_on_another_is_marked_with_the_learners_earlier_answer():
+    lesson = ("### Worked Example 4: Equal and opposite roots\n$(k+2)x^2 - (6k+4)x + (3k-6) = 0$\n\n"
+              "### Your Turn 2\nSolve $\frac{x^2 - 3x}{3x - 2} = \frac{k - 1}{k + 1}$ as a quadratic.\n\n"
+              "### Your Turn 3\nBuilding on Your Turn 2, if the roots are equal and opposite, find $k$.\n")
+
+    class Chained(Images):
+        def execute(self, sql, params=()):
+            if "FROM lessons l" in sql:
+                return Result((lesson, [], "Mathematics"))
+            if "FROM lesson_answers" in sql:
+                assert params == (7,)
+                return Result([("Solve $\frac{x^2 - 3x}{3x - 2} = \frac{k - 1}{k + 1}$ as a quadratic.",
+                                "$(k+1)x^2 - 6kx + (2k-2) = 0$")])
+            return super().execute(sql, params)
+
+    seen = {}
+    api = client(Chained(), model_reply=lambda model, messages, task: seen.update(messages=messages) or "Correct.")
+    api.post("/lessons/7/check", json={"question": "Building on Your Turn 2, if the roots are equal and opposite, find $k$.",
+                                       "answer": "$-6k = 0$ so $k = 0$"})
+    payload = json.loads(seen["messages"][1]["content"])
+    assert payload["builds_on"] == [{"your_turn": 2, "question": "Solve $\frac{x^2 - 3x}{3x - 2} = \frac{k - 1}{k + 1}$ as a quadratic.",
+                                     "learner_answer": "$(k+1)x^2 - 6kx + (2k-2) = 0$"}]
+    assert "never from a worked example's numbers" in seen["messages"][0]["content"]
+    # A question that names no earlier Your Turn does not look up the saved answers.
+    api.post("/lessons/7/check", json={"question": "Solve $x^2 = 4$.", "answer": "x = 2 or -2"})
+    assert "builds_on" not in json.loads(seen["messages"][1]["content"])
