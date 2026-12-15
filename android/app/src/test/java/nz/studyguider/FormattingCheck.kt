@@ -25,6 +25,7 @@ fun main() {
     check(withoutSourceMarkers("review [5d374a3f-74f2-412a-8f6a-b582963eb2e0, learner_answers].") == "review.")
     check(withoutSourceMarkers("review [S1, learner_answers].") == "review.")
     check(withoutSourceMarkers("carbon (, p. 1). series (, p. 1;, p. 2).") == "carbon. series.")
+    check(withoutSourceMarkers("damping [fbe407e5-2bdf-412c-89ef-0155f3bd4bbd, page 8, 25f731d3-852d-480c-9151-508405e0e9ec, page 6].") == "damping.")
     check(withoutSourceMarkers("AS 91166 (Resource ID: `abc3458d-b975-4d7f-8d04-35513966b94f`, p. 1), including") == "AS 91166, including")
     check(withoutSourceMarkers("(\"Demonstrate\", Resource ID: `3206fc65-14f9-4563-a428-f7c18863a105`, p. 1)") == "(\"Demonstrate\")")
     check(withoutSourceMarkers("see (Data booklet, p. 4) ok") == "see (Data booklet, p. 4) ok")

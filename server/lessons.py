@@ -526,7 +526,7 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
                   "assessment-style questions found in the sources; outside the learning goal, never mention standard numbers, "
                   "credits or grade labels. Open with one line naming in plain words the skills this lesson builds on (from the previous lesson in the "
                   "Learning topic), worded as 'This lesson builds on ..., recapped below', never as section or worked example names and never as what the learner is assumed to know, give every skill named in the learning goal its own worked example, "
-                  "recap each of those skills in the lesson, and say what it unlocks next.")
+                  "directly under that line give each of those skills a bullet with its rule and a short example (the recap the line promises), and say what it unlocks next.")
         if in_order:
             system += (" The sources are consecutive passages of the course material, in the order the material presents "
                        "them, continuing from where the previous lesson stopped. Teach them in that order, from the first "

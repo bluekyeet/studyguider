@@ -72,6 +72,10 @@ def plain(text):
     text = re.sub(r"\\approx|≈", " ≈ ", text)
     text = re.sub(r"\\(?:left|right|,|;|!|quad|qquad)", " ", text)
     text = re.sub(r"\^\{([^{}]*)\}", r"^(\1)", text)
+    # "2\pi\sqrt{0.35}", "4\pi^2": pi is a number, and what touches it multiplies it.
+    text = re.sub(r"(?<=[\d)])[ \t]*\\pi(?![A-Za-z])", r"*\\pi", text)
+    text = re.sub(r"\\pi(?![A-Za-z])[ \t]*(?=[\d(]|sqrt\()", r"\\pi*", text)
+    text = re.sub(r"\\pi(?![A-Za-z])", "(" + repr(math.pi) + ")", text)
     text = text.replace("×", "*").replace("·", "*").replace("÷", "/").replace("−", "-").replace("–", "-")
     text = re.sub(r"([\d)])([⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+)", lambda m: m.group(1) + "^(" + m.group(2).translate(_SUPERSCRIPT) + ")", text)
     text = _THOUSANDS.sub(lambda m: m.group(0).replace(",", ""), text)
@@ -175,7 +179,29 @@ def arithmetic_problems(text):
                 continue
             if not _close(computed, other, sign == "≈"):
                 problems.append({"claim": f"{expression} {sign} {result}", "computed": round(computed, 6), "stated": evaluate(other)})
-    return problems + unit_problems(text)
+    return problems + carried_problems(text) + unit_problems(text)
+
+
+def carried_problems(text):
+    """A substitution whose value is given a line or two later: "$$m = \\frac{0.199^2 \\times 2.46}{4\\pi^2}$$", then
+    "Substituting these values yields $m = 0.0246$ kg" (round 20's mechanics lesson; the sum is 0.00246)."""
+    problems = []
+    lines = [line for line in plain(text or "").splitlines() if line.strip()]
+    for index, line in enumerate(lines):
+        match = re.fullmatch(r"\s*([A-Za-z](?:_\{?\w+\}?)?)\s*=\s*([^=≈]+?)[\s.,]*", line)
+        if not match or not _ARITH.match(match.group(2).replace("sqrt", "")) or not _has_operator(match.group(2)):
+            continue
+        computed = evaluate(match.group(2))
+        if computed is None:
+            continue
+        for later in lines[index + 1:index + 3]:
+            stated = re.search(r"(?<![\w\\])" + re.escape(match.group(1)) + r"\s*(=|≈)\s*(-?\d+(?:\.\d+)?)(?![\d.]*\s*[*/^+\-]\s*[\d(])", later)
+            if stated:
+                if not _close(computed, stated.group(2), stated.group(1) == "≈"):
+                    problems.append({"claim": f"{match.group(1)} = {match.group(2).strip()} = {stated.group(2)}",
+                                     "computed": round(computed, 6), "stated": evaluate(stated.group(2))})
+                break
+    return problems
 
 
 def unit_problems(text):

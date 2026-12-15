@@ -234,7 +234,12 @@ def test_outputs_match_code_and_your_turns_do_not_copy_examples():
     assert any("builds on" in issue for issue in teaching_depth_issues(assumed))
     headings = "This lesson builds on Sections: Worked Example 1: Loops, recapped below.\n" + full
     assert any("not as section" in issue for issue in teaching_depth_issues(headings))
-    assert not teaching_depth_issues("This lesson builds on loops and printing values, recapped below.\n" + full)
+    recap = "This lesson builds on loops and printing values, recapped below.\n- A loop repeats its body, printing each value it reaches.\n"
+    assert not teaching_depth_issues(recap + full)
+    # "Recapped below" with no recap after it, as in round 20's algebra lesson.
+    assert any("no recap follows" in issue for issue in teaching_depth_issues(recap.split("\n")[0] + "\n" + full))
+    proves = full.replace("## Explanation\n", "## Explanation\nIf the graph is linear, it proves that the frequency remains constant.\n")
+    assert any("frequency is constant" in issue for issue in teaching_depth_issues(proves))
     silent = full.replace("Solve $x + 4 = 9$.", "```cpp\nfor (int i = 0; i < 3; i++) {\n    // runs\n}\n```\nOutput:\n```text\nrun 1\n```")
     assert any("exactly what the code" in issue for issue in teaching_depth_issues(silent))
     printed = silent.replace("// runs", 'std::cout << "run " << i;')

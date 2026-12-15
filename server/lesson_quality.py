@@ -271,6 +271,17 @@ def teaching_depth_issues(text):
     if re.search(r"(?i)builds on", opening) and re.search(r"(?i)\bsections?\b|worked example|your turn", opening):
         issues.append("Say what the lesson builds on as skills in plain words (such as 'writing a loop and printing values'), "
                       "not as section or worked example names.")
+    # Round 20's algebra and programming lessons said "recapped below" and then went straight to the learning goal and Hei Mahi.
+    said = re.search(r"(?i)recapped below", teaching)
+    if said and not re.search(r"(?m)^\s*(?:[-*•]|\d{1,2}[.)])\s+\S",
+                              re.split(r"(?im)^#{1,3} +hei mahi\b", teaching[said.end():], maxsplit=1)[0]):
+        issues.append("The opening says the earlier skills are recapped below, but no recap follows: before the Hei Mahi, give "
+                      "each of those skills a bullet with its rule and a short example.")
+    # Round 20's mechanics lessons twice claimed a straight omega-squared against f-squared graph proves the frequency constant.
+    if re.search(r"(?i)\b(?:proves?|shows?|implies|means) (?:that )?(?:the )?frequency (?:is|remains|stays|must be) constant", text):
+        issues.append("Remove the claim that a straight graph proves the frequency is constant: omega = 2 pi f makes any graph "
+                      "of omega squared against f squared a straight line of gradient 4 pi squared, whatever the motion. Teach "
+                      "instead what a measured graph's gradient gives (such as k/m or 4 pi squared r).")
     # Round 14's raters found C, C++ and Java in one short lesson too much for a beginner. Asked once only: round 16's
     # sources taught JUnit in Java beside asserts in C++, and blocking that left a sound lesson flagged.
     languages = {{"c++": "cpp", "js": "javascript"}.get(name, name) for name in
