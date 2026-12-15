@@ -187,10 +187,12 @@ def named_fault(feedback):
 
 
 _VERDICT = r"\W*(?:your answer is\W*)?(correct|partly correct|partially correct|incorrect)\b"
-# Round 23's feedback had "Wait—let us recompute Step 4" and "Wait, let us recompute strictly" under a Correct header.
+# Round 23's feedback had "Wait—let us recompute Step 4" and "Wait, let us recompute strictly" under a Correct header, and
+# round 24's showed the learner "The previous review miscalculated the expansion" from a rewrite.
 _DRAFT = re.compile(r"(?i)\bwait\b[,.!—–-]?\s*(?:let|look|that|no\b|actually|i\b)|\bself-correction\b|\bapologi(?:es|[sz]e)\b|"
                     r"\bon recomputation\b|\blet(?:'|’)?s (?:re-?evaluate|re-?check|re-?compute|check again)\b|"
-                    r"\blet us (?:re-?evaluate|re-?check|re-?compute|check again)\b|\brecompute strictly\b")
+                    r"\blet us (?:re-?evaluate|re-?check|re-?compute|check again)\b|\brecompute strictly\b|"
+                    r"\b(?:previous|earlier|first|original) (?:review|marking|feedback|check)\b|\bmy (?:earlier|previous) \w+")
 
 
 def verdict(feedback):

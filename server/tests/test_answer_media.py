@@ -220,6 +220,9 @@ def test_feedback_that_reworks_its_verdict_or_faults_an_answer_unchecked_is_aske
     assert draft_feedback("**Incorrect.** The working is right, so this answer is **Correct**.") == "this answer is **Correct"
     assert draft_feedback("**Correct.** Every step is right. Nothing is missing or wrong.") == ""
     assert draft_feedback("**Incorrect.** The answer is incorrect because 6r^2/5 should be 3r^2/5.") == ""
+    # Round 24's rewrite told the learner about the marker's own earlier pass.
+    assert "previous review" in draft_feedback("**Correct.** Nothing is missing or wrong. The previous review miscalculated it.")
+    assert draft_feedback("**Correct.** You used the previous Your Turn's result well.") == ""
     asks = []
     replies = iter(["**Incorrect.** Wait, let's re-evaluate: 20.8 m is right.", "**Correct.** 20.8 m is right."])
     api = client(Images(), model_reply=lambda model, messages, task: asks.append(messages) or next(replies))

@@ -10,6 +10,7 @@ Anything with a variable, a function other than sqrt, or a unit inside the worki
 it does not judge a method. What it finds goes back to the writer for correction, and is shown as a warning when that fails.
 """
 import ast
+import itertools
 import math
 import operator
 import re
@@ -190,7 +191,7 @@ def arithmetic_problems(text):
                 continue
             if not _close(computed, other, sign == "≈"):
                 problems.append({"claim": f"{expression} {sign} {result}", "computed": round(computed, 6), "stated": evaluate(other)})
-    return problems + carried_problems(text) + derivative_problems(text) + factor_problems(text) + simplify_problems(text) + quiz_problems(text) + unit_problems(text) + sign_problems(text) + chain_problems(text) + expand_problems(text) + power_problems(text)
+    return problems + carried_problems(text) + derivative_problems(text) + factor_problems(text) + simplify_problems(text) + quiz_problems(text) + unit_problems(text) + sign_problems(text) + chain_problems(text) + expand_problems(text) + power_problems(text) + rearrange_problems(text)
 
 
 def carried_problems(text):
@@ -455,6 +456,82 @@ def expand_problems(text):
     return problems
 
 
+def _polynomial_letters(side):
+    """The letters of a side that is a polynomial in at most three of them ("(x^2 - 2x)(p + 4)"), or None: a fraction, root, word,
+    function or negative power is not one."""
+    if re.search(r"\\(?!cdot|times)[A-Za-z]+|/|sqrt|\^\s*\{?\s*[-.(]|[A-Za-z]{4,}|\|", side):
+        return None
+    letters = sorted(set(re.findall(r"[A-Za-z]", side)) - {"e"})
+    return letters if 0 < len(letters) <= 3 and "e" not in re.findall(r"[A-Za-z]", side) else None
+
+
+def _one_term_changed(before, after, names):
+    """True when after is k times before except for one term: after - k * before is one nonzero monomial (-24, 3px) at several
+    values of the letters. Two different equations ("2x + 1 = 0" after "x - 3 = 0") differ by more than one term."""
+    points = []
+    for shift in (0.29, 1.13, -0.71):
+        values = [round(shift + 0.47 * n, 2) for n in range(1, len(names))]
+        first, second = _with_values(before, names, values), _with_values(after, names, values)
+        if first is None or second is None:
+            return False
+        for x in _SAMPLES:
+            a, b = _at(first, x), _at(second, x)
+            if a is not None and b is not None and abs(a) > 1e-6:
+                points.append(([x] + values, a, b))
+    if len(points) < 8:
+        return False
+    for powers in itertools.product(range(4), repeat=len(names)):
+        if sum(powers) > 3:
+            continue
+        rows = [(a, math.prod(v ** n for v, n in zip(point, powers)), b) for point, a, b in points]
+        # b = k * a + c * m from the two points furthest apart, then checked at every point.
+        (a1, m1, b1), (a2, m2, b2) = rows[0], rows[-1]
+        det = a1 * m2 - a2 * m1
+        if abs(det) < 1e-9:
+            continue
+        k, c = (b1 * m2 - b2 * m1) / det, (a1 * b2 - a2 * b1) / det
+        if abs(k) > 1e-6 and abs(c) > 1e-6 and all(abs(k * a + c * m - b) < 1e-6 * max(1.0, abs(b)) for a, m, b in rows):
+            return True
+    return False
+
+
+def rearrange_problems(text):
+    """A rearrangement to "... = 0" that is not the equation it came from: round 24's learner cross-multiplied to
+    "(x^2 - 2x)(p + 4) = (5x + 3)(p - 4)", then wrote "Move the right side to the left: px^2 + 4x^2 - 2px - 8x - 5px + 20x - 3p - 12
+    = 0", moving +3p - 12 across as -3p - 12, and was marked correct. On a line that says the terms are moved, collected or put in
+    standard form, left - right has to be a constant multiple of the latest polynomial equation in the same letters before it,
+    at several values of them, and differ from it by one term. A heading or a line about a mistake starts afresh."""
+    problems, last = [], None
+    for line in (text or "").splitlines():
+        if re.match(r"\s*#{1,6}\s", line) or re.search(r"(?i)mistake|\bwrong|incorrect|\berror|instead of", line):
+            last = None
+            continue
+        moved = re.search(r"(?i)\b(?:mov(?:e|es|ed|ing)|rearrang\w*|collect\w*|bring\w*|subtract\w*|standard form|one side|across)\b", line)
+        for math_text in re.findall(r"\$\$?([^$]+)\$\$?", line):
+            math_text = re.sub(r"\\[,;:! ]", " ", math_text)
+            for equation in re.split(r"\\(?:quad|qquad|implies|Rightarrow|therefore)(?![A-Za-z])|[,;]|\\\\|\\text\{[^{}]*\}", math_text):
+                sides = equation.split("=")
+                if len(sides) != 2 or re.fullmatch(r"\s*[A-Za-z]\s*", sides[0]):
+                    continue
+                # A number side ("= 6") has no letters; anything else that is not a polynomial breaks the chain.
+                letters = [[] if re.fullmatch(r"\s*-?\s*\d+(?:\.\d+)?\s*", side) else _polynomial_letters(side) for side in sides]
+                if None in letters or not (letters[0] or letters[1]):
+                    last = None
+                    continue
+                names = sorted(set(letters[0]) | set(letters[1]), key=lambda letter: letter != "x")
+                difference = f"({sides[0]}) - ({sides[1]})"
+                # Any two lines "ax + b" are k times each other plus a number, so the rearranged side needs three terms or more.
+                if moved and sides[1].strip() == "0" and last and last[0] == names \
+                        and len(re.findall(r"[^\s^(+\-]\s*[+\-]", re.sub(r"\([^()]*\)|\{[^{}]*\}", "()", sides[0]))) >= 2 \
+                        and _one_term_changed(last[1], difference, names):
+                    problems.append({"claim": f"{last[2]} -> {equation.strip()}", "computed": None, "stated": None,
+                                     "message": f"The working rearranges ${last[2]}$ as ${equation.strip()}$, but they are not "
+                                                f"the same equation: a term changed when it was moved across."})
+                # An equation already "= 0" (a factor, a second equation) is not one whose terms are then moved.
+                last = (names, difference, equation.strip()) if sides[1].strip() != "0" else None
+    return problems
+
+
 def _top_level_sum(side):
     """True when a side adds or subtracts terms outside every bracket ("4W^2 + W^2"); a leading sign and "W^{-2}" do not count."""
     flat = side
@@ -520,7 +597,7 @@ def solve_problems(text):
                                                 f"${left} = {_number(last[0])}$."})
                 continue
             found = _in_one_letter(f"({left})-({right})")
-            last = None
+            before, last = last, None
             if not found or found[0] is None:
                 continue
             values = [_at(found[0], x) for x in (0.0, 1.0, 2.0, 3.0)]
@@ -528,7 +605,15 @@ def solve_problems(text):
                 continue
             slope = values[1] - values[0]
             if abs(slope) > 1e-9 and all(abs(values[0] + slope * n - v) <= 1e-9 * max(1.0, abs(v)) for n, v in enumerate(values)):
-                last = (-values[0] / slope, found[1], f"{left} = {right}")
+                last = (-values[0] / slope, found[1], f"{left} = {right}", abs(slope))
+                # Round 24's learner took "3x - 2 = 4" to "3x = 2": a step that keeps the letter's term and leaves it alone on
+                # one side has to keep the root too.
+                alone = any(evaluate(plain(a)) is not None and not _top_level_sum(b) for a, b in ((left, right), (right, left)))
+                if before and alone and before[1] == found[1] and abs(before[3] - abs(slope)) <= 1e-9 * abs(slope)                         and abs(before[0] - last[0]) > 1e-6 * max(1.0, abs(last[0])) and (before[2], math_text) not in seen:
+                    seen.add((before[2], math_text))
+                    problems.append({"claim": f"{left} = {right}", "computed": None, "stated": None,
+                                     "message": f"The working takes ${before[2]}$ to ${left} = {right}$, but the first gives "
+                                                f"${found[1]} = {_number(before[0])}$ and the second ${found[1]} = {_number(last[0])}$."})
     return problems
 
 

@@ -339,3 +339,29 @@ def test_a_value_worked_as_another_is_checked_and_a_slip_put_right_later_is_not(
     assert mathcheck.answer_problems("", "I worked (-2)^2 as 4 here.") == []
     assert mathcheck.answer_problems("", "When x = 5, y = 3(5) - 1 = 15.\nI went back and saw 3(5) - 1 = 15 - 1 = 14.") == []
     assert mathcheck.answer_problems("", "When x = 5, y = 3(5) - 1 = 15.")
+
+
+def test_a_term_that_changes_when_it_is_moved_across_is_found():
+    # Round 24's learner cross-multiplied, then moved +3p - 12 across as -3p - 12, and was marked correct.
+    working = ("Step 1: Cross-multiply. (x^2 - 2x)(p + 4) = (5x + 3)(p - 4).\nStep 2: Left side: px^2 + 4x^2 - 2px - 8x.\n"
+               "Step 4: Move the right side to the left: px^2 + 4x^2 - 2px - 8x - 5px + 20x - 3p - 12 = 0.")
+    found = mathcheck.answer_problems("", working)
+    assert len(found) == 1 and "a term changed when it was moved across" in found[0]
+    assert mathcheck.answer_problems("", working.replace("- 3p - 12 = 0", "- 3p + 12 = 0")) == []
+    assert mathcheck.rearrange_problems(r"Move everything to one side: $x^2 + 5x = 6 \implies x^2 + 5x + 6 = 0$.")
+    for text in [r"Rearrange into standard form: $3x^2 = 10x - 8$ so $3x^2 - 10x + 8 = 0$.",
+                 r"Move everything to one side: $x^2 + 5x = 6 \implies x^2 + 5x - 6 = 0$.",
+                 r"Divide by 2 and move terms: $2x^2 - 4x = 6$, so $x^2 - 2x - 3 = 0$.",
+                 r"Collect terms: $7x + 12 = 3 - 2x$ gives $9x + 9 = 0$.",
+                 r"A common mistake: $x^2 + 5x = 6$ moved as $x^2 + 5x + 6 = 0$."]:
+        assert mathcheck.rearrange_problems(text) == [], text
+
+
+def test_a_step_that_changes_the_root_of_a_linear_equation_is_found():
+    # Round 24's learner took "3x - 2 = 4" to "3x = 2" and "x = 2/3", and was marked correct.
+    found = mathcheck.answer_problems("", "The exponents are equal: 3x - 2 = 4.\nTake 2 away from 4 to both sides: 3x = 2.\n"
+                                      "Divide by 3: x = 2/3.")
+    assert found == ["The working takes $3x - 2 = 4$ to $3x = 2$, but the first gives $x = 2$ and the second $x = 0.666667$."]
+    for answer in ["3x - 2 = 4\n3x = 6\nx = 2", "2x + 1 = 0\nx - 3 = 0\n2x = -1", "5 = 3x - 4\n3x = 9\nx = 3",
+                   "x - 3 = 0, so x = 3\n2x + 1 = 0\n2x = -1\nx = -1/2"]:
+        assert mathcheck.answer_problems("", answer) == [], answer
