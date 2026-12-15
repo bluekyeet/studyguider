@@ -99,7 +99,12 @@ _DRAFT_TEXT = re.compile(r"(?i)\bwait,? (?:let(?:'|’)?s|let us|let me|that(?:'
                          # Another got a quadratic that would not factorise and swapped equations three times mid-solution:
                          # "(Note: Let us instead use values that factorise cleanly ...)", "(Let us use y = 2x - 2 and ...)".
                          r"\b(?:let(?:'|’)?s|let us|let me) instead (?:use|try|choose|pick)\b|\bvalues that (?:factori[sz]e|work) (?:more )?cleanly\b|"
-                         r"\*\((?:note:\s*)?(?:let(?:'|’)?s|let us) use\b")
+                         r"\*\((?:note:\s*)?(?:let(?:'|’)?s|let us) use\b|"
+                         # And l2algebra's fraction example restarted twice and got the wrong numerator: "(Note: Alternatively,
+                         # examine ...) Let us look at the standard NCEA form ... (or working from the standard evidence form ...),
+                         # let us expand carefully"; an earlier one had "(Note: If the numerator was ...)".
+                         r"\(note:\s*(?:alternatively\b|if the (?:numerator|denominator|equation|question|table) (?:was|were)\b)|"
+                         r"\bstandard (?:ncea|evidence) form\b|\b(?:let(?:'|’)?s|let us) (?:expand|calculate|redo) (?:this |it )?carefully\b")
 
 
 _GRADE = r"(?:Not Achieved|Achieved|Merit|Excellence)"

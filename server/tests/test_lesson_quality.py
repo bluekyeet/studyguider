@@ -342,6 +342,9 @@ def test_citations_wrapped_in_round_brackets_are_unwrapped():
     ("*(Note: Let us instead use values that factorise cleanly for practice.)*", True),
     ("*(Let us use $y = 2x - 2$ and $y = x^2 - 4x + 4$.)*", True),
     ("Let us use the formula $x = -\\frac{b}{2a}$ to find the line of symmetry.", False),
+    ("*(Note: Alternatively, examine the second fraction's numerator first.)* Let us look at the standard NCEA form.", True),
+    ("$3t(3)$ becomes $9t$ (or working from the standard evidence form), let us expand carefully: $3t + 3t - 15$.", True),
+    ("*(Note: It is completely fine if you do not know the answers yet!)*", False),
 ])
 def test_second_thoughts_left_in_the_text_are_flagged(text, flagged):
     assert bool(draft_text_issues(text)) is flagged
