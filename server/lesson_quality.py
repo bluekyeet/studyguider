@@ -383,6 +383,16 @@ def practice_issues(text):
         re.sub(r"\s+", "", c) in calls for c in re.findall(r"`([A-Za-z_]\w*\([^()`\n]*\d[^()`\n]*\))`", re.sub(r"(?s)```.*?```", " ", body)))]
     issues += [f"Your Turn {n}'s program is a worked example's program again; set a different program, bug or input "
                f"for the learner to work on." for n in sorted(twins)]
+    # Round 20's l2algebra Your Turn 2 was Worked Example 3's "rectangle ... three times its width ($L = 3W$)" in the same
+    # words: its only maths had one number, so the check on equations passed it.
+    statement = lambda body: re.split(r"(?<=[.?!])\s+(?=[A-Z])", re.split(r"(?m)^\s*(?:[*-]|\d+[.)]|step\b)", re.sub(
+        r"(?s)```.*?```", " ", body).strip(), maxsplit=1, flags=re.I)[0].strip())[0]
+    words = lambda s: [re.sub(r"\s+", "", w) for w in re.findall(r"\$[^$]*\$|\w+", s.lower())]
+    stated = [words(statement(b)) for b in re.findall(r"(?ims)^#{2,4} +worked example[^\n]*$(.*?)(?=^#{1,4} |\Z)", teaching)]
+    restated = [n for n, body in enumerate(yours, 1) if n not in twins and len(mine := words(statement(body))) >= 12 and any(
+        len(s) >= 12 and [w for w in s if w[0] == "$"] == [w for w in mine if w[0] == "$"] and _alike(s, mine, 0.85) for s in stated)]
+    issues += [f"Your Turn {n} sets a worked example's problem again in the same words; practise the same method on a "
+               f"different problem with different values." for n in restated]
     # Round 20's programming Your Turn 4 was Your Turn 1 again, the same program and question.
     # Two Your Turns asking the same thing of different numbers are practice, so the maths has to match too, or the
     # program has to be the same shape under new names.

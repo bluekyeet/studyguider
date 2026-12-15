@@ -230,7 +230,14 @@ def test_outputs_match_code_and_your_turns_do_not_copy_examples():
     assert any("Your Turn 2 repeats a worked example's $y = 15x + 90$" in issue for issue in practice_issues(money))
     listed = full.replace("Solve $x + 4 = 9$.", "Use $t = 0, 1, 2, 3$.").replace("### Your Turn 2\n", "### Your Turn 2\nUse $t = 0, 1, 2, 3$.\n")
     assert not practice_issues(listed)
-    inside = full.replace("### Your Turn 2\n", "### Your Turn 2\n**Worked Example for Your Turn 2:**\nSolve $x + 1 = 2$.\n")
+    # A problem in the same words is a copy even when its maths has one number; another ratio is new practice.
+    rect = "A rectangle is inscribed in a semicircle of radius $r$ so that its length is three times its width ($L = 3W$). Find its area.\n"
+    restated = lambda turn: full.replace("Solve $x + 4 = 9$.\n", rect + "* Step 1: Use Pythagoras.\n").replace(
+        "### Your Turn 2\n", "### Your Turn 2\n" + turn)
+    assert any("Your Turn 2 sets a worked example's problem again" in issue
+               for issue in practice_issues(restated(rect.replace(" in ", " inside "))))
+    assert not practice_issues(restated(rect.replace("three", "four").replace("3W", "4W")))
+    inside =full.replace("### Your Turn 2\n", "### Your Turn 2\n**Worked Example for Your Turn 2:**\nSolve $x + 1 = 2$.\n")
     assert any("Your Turn 2 contains a worked example" in issue for issue in practice_issues(inside))
     template = full.replace("### Your Turn 1\n", "### Worked Example for Your Turn 1\nStep 1: add.\n### Your Turn 1\n", 1)
     assert any("'Worked Example for Your Turn 1' gives" in issue for issue in practice_issues(template))
