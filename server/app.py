@@ -1079,6 +1079,11 @@ def next_teaching_sources(topic_id: int, limit: int = 5):
             FROM resource_chunks c JOIN resources r ON r.id = c.resource_id
             WHERE c.topic_id = %s AND r.status = 'extracted' AND r.category NOT IN ('exam_paper', 'exam_answers')""",
                               (topic_id,)).fetchall()
+        # A learner with only past papers has the marking schedules' model answers to work through instead; a search
+        # for the topic gave the same passages every day.
+        material = material or db.execute("""SELECT c.id, r.id, r.filename, c.page, c.ordinal
+            FROM resource_chunks c JOIN resources r ON r.id = c.resource_id
+            WHERE c.topic_id = %s AND r.status = 'extracted' AND r.category = 'exam_answers'""", (topic_id,)).fetchall()
         # Lessons written before in-order teaching carry no ordinal, so they do not move the starting point.
         taught = {(row[0], row[1], row[2]) for row in db.execute("""SELECT s->>'resource_id', (s->>'page')::int, (s->>'ordinal')::int
             FROM lessons l CROSS JOIN LATERAL jsonb_array_elements(l.sources) s
