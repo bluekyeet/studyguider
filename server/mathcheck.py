@@ -190,7 +190,7 @@ def arithmetic_problems(text):
                 continue
             if not _close(computed, other, sign == "≈"):
                 problems.append({"claim": f"{expression} {sign} {result}", "computed": round(computed, 6), "stated": evaluate(other)})
-    return problems + carried_problems(text) + derivative_problems(text) + factor_problems(text) + simplify_problems(text) + quiz_problems(text) + unit_problems(text) + sign_problems(text) + chain_problems(text) + expand_problems(text)
+    return problems + carried_problems(text) + derivative_problems(text) + factor_problems(text) + simplify_problems(text) + quiz_problems(text) + unit_problems(text) + sign_problems(text) + chain_problems(text) + expand_problems(text) + power_problems(text)
 
 
 def carried_problems(text):
@@ -455,6 +455,83 @@ def expand_problems(text):
     return problems
 
 
+def _top_level_sum(side):
+    """True when a side adds or subtracts terms outside every bracket ("4W^2 + W^2"); a leading sign and "W^{-2}" do not count."""
+    flat = side
+    for _ in range(6):
+        flat = re.sub(r"\([^()]*\)|\{[^{}]*\}", "()", flat)
+    return bool(re.search(r"[^\s^*/(+\-]\s*[+\-]", flat.strip()))
+
+
+def power_problems(text):
+    """A power or product of one term that changes its value: round 23's learner wrote "(4W)^2 = 4W^2" and was marked correct.
+    When neither side adds terms and both are in the same one letter, the two sides have to be equal, so a constant ratio
+    other than 1 between them at several values of the letter is an error. An equation being solved ("3x^2 = 12x") has a
+    ratio that changes with the letter and is left alone, as is a line about a mistake."""
+    problems = []
+    for line in (text or "").splitlines():
+        if re.search(r"(?i)mistake|\bwrong|incorrect|\berror|instead of", line):
+            continue
+        for math_text in re.findall(r"\$\$?([^$]+)\$\$?", line):
+            pieces = re.sub(r"\\[,;:! ]", " ", math_text).split("=")
+            for before, after in zip(pieces, pieces[1:]):
+                # "R1" and "R2" are names of their own, not R times a number.
+                if _top_level_sum(before) or _top_level_sum(after) or "(" not in before + after and "^" not in before + after \
+                        or re.search(r"[A-Za-z]\d", before + after):
+                    continue
+                first, second = _in_one_letter(before), _in_one_letter(after)
+                if not first or not second or first[0] is None or second[0] is None or first[1] != second[1]:
+                    continue
+                ratios = [(_at(first[0], x), _at(second[0], x)) for x in _SAMPLES]
+                ratios = [a / b for a, b in ratios if a is not None and b is not None and abs(b) > 1e-9]
+                if len(ratios) >= 3 and abs(ratios[0]) > 1e-6 and max(ratios) - min(ratios) <= 1e-6 * max(abs(r) for r in ratios) \
+                        and abs(ratios[0] - 1) > 1e-6:
+                    problems.append({"claim": f"{before.strip()} = {after.strip()}", "computed": None, "stated": None,
+                                     "message": f"The working states ${before.strip()} = {after.strip()}$, but the left side is "
+                                                f"{_number(ratios[0])} times the right for every {first[1]}, so they are not equal."})
+    return problems
+
+
+def solve_problems(text):
+    """A solution that does not solve the equation before it: round 23's learner went from "$-3 = 5x$" to "$x = 3/5$" and was
+    marked correct. Each "letter = number" is checked against the latest linear equation in that letter before it; a heading,
+    a numbered item, a line about a mistake or any other equation starts afresh, and a line with "or", ± or an inequality
+    (two answers, or none exact) or a trial value ("try x = 2") is left alone."""
+    problems, last, seen = [], None, set()
+    for line in (text or "").splitlines():
+        if re.match(r"\s*#{1,6}\s", line) or re.match(r"\s*\d{1,2}[.)]\s", line) or re.search(r"(?i)mistake|\bwrong|incorrect|\berror|instead of", line):
+            last = None
+            continue
+        if re.search(r"(?i)\bor\b|±|\\pm|\\[lg]eq?\b|[<>≤≥]|\b(?:if|try|trying|suppose|guess|test|check|checking|verify|when|at)\b", line):
+            continue
+        for math_text in re.findall(r"\$\$?([^$]+)\$\$?", line):
+            pieces = re.sub(r"\\[,;:! ]", " ", math_text).split("=")
+            if len(pieces) != 2:
+                last = None
+                continue
+            left, right = pieces[0].strip(), pieces[1].strip()
+            value = evaluate(plain(right)) if re.fullmatch(r"[A-Za-z]", left) else None
+            if value is not None:
+                if last and last[1] == left and not _close(last[0], plain(right).strip(), "≈" in right or "approx" in right) \
+                        and abs(last[0] - value) > 1e-6 * max(1.0, abs(value)) and (last[2], math_text) not in seen:
+                    seen.add((last[2], math_text))
+                    problems.append({"claim": f"{left} = {right}", "computed": None, "stated": None,
+                                     "message": f"The working solves ${last[2]}$ as ${left} = {right}$, but that equation gives "
+                                                f"${left} = {_number(last[0])}$."})
+                continue
+            found = _in_one_letter(f"({left})-({right})")
+            last = None
+            if not found or found[0] is None:
+                continue
+            values = [_at(found[0], x) for x in (0.0, 1.0, 2.0, 3.0)]
+            if None in values:
+                continue
+            slope = values[1] - values[0]
+            if abs(slope) > 1e-9 and all(abs(values[0] + slope * n - v) <= 1e-9 * max(1.0, abs(v)) for n, v in enumerate(values)):
+                last = (-values[0] / slope, found[1], f"{left} = {right}")
+    return problems
+
+
 def factor_problems(text):
     """A factorised form that is not the expression it factorises: round 20's "$$-x^2 + 6 = 0$$ Factorise the expression by
     taking out $x^2$: $$x^2(6 - x^2) = 0$$". After a line that says it factorises, the next "... = 0" has to be a constant
@@ -615,7 +692,9 @@ def typed_maths(text):
         pieces = re.split(r"([,;:]\s+|\.(?:\s+|$))", line)
         for index in range(0, len(pieces), 2):
             if "=" in pieces[index]:
-                words = re.match(r"\s*(?:[A-Za-z]{2,}\s+)*", pieces[index]).group(0)
+                # Round 23's "I wrote (4W)^2 = 4W^2": "I" before another word is a word too, but "I = V/R" is the current.
+                # A list bullet ("- -3/x = -3x^-1") is not a minus sign.
+                words = re.match(r"\s*(?:[-*+]\s+(?=\S))?(?:[A-Za-z]{2,}\s+|I\s+(?=[A-Za-z]{2,}\s))*", pieces[index]).group(0)
                 pieces[index] = words + "$" + pieces[index][len(words):].strip() + "$"
         lines.append("".join(pieces))
     return "\n".join(lines)
@@ -628,7 +707,31 @@ def answer_problems(question, answer):
     in_question = {p["claim"] for p in arithmetic_problems(question)}
     kept = "\n".join(line for line in (answer or "").splitlines()
                      if not re.search(r"(?i)mistake|\bwrong|incorrect|\berror|instead of|first wrote|at first|\bslip", line))
-    return describe([p for p in arithmetic_problems((question or "") + "\n" + typed_maths(kept)) if p["claim"] not in in_question])
+    typed = typed_maths(kept)
+    problems = arithmetic_problems((question or "") + "\n" + typed) + solve_problems((question or "") + "\n" + typed)
+    # Round 23's learner wrote "I worked (-2)^2 as -4 here" and carried the -4 on: a value worked as another is a claim too.
+    for match in re.finditer(r"(?i)\b(?:worked(?: out)?|took|calculated|used)\s+([\d(][^\s,;$]*)\s+as\s+(-?\d+(?:\.\d+)?)\b", typed):
+        computed = evaluate(plain(match[1]))
+        if computed is not None and not _close(computed, match[2], False):
+            problems.append({"claim": f"{match[1]} = {match[2]}", "computed": round(computed, 6), "stated": float(match[2])})
+    return describe([p for p in problems if p["claim"] not in in_question and not _corrected_later(p, typed)])
+
+
+def _corrected_later(problem, text):
+    """True when the learner works the same sum again and gets it right: round 23's "y = 3(5) - 1 = 15" was followed by "I went
+    back and saw 3(5) - 1 = 15 - 1 = 14", and the final answer used 14."""
+    if problem.get("computed") is None or problem.get("message"):
+        return False
+    expression = problem["claim"].split(" = ")[0].split(" ≈ ")[0]
+    flat = plain(text)
+    position = flat.find(expression)
+    while position >= 0:
+        rest = flat[position + len(expression):].split("\n")[0]
+        for value in re.findall(r"[=≈]\s*(-?\d+(?:\.\d+)?)(?![\d.]*\s*[*/^+\-]\s*[\d(])(?![\d.]*\s*[A-Za-z(\\])", rest):
+            if _close(problem["computed"], value, False):
+                return True
+        position = flat.find(expression, position + 1)
+    return False
 
 
 def describe(problems, limit=6):

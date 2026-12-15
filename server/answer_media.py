@@ -180,14 +180,17 @@ class FormsRequest(BaseModel):
 
 def named_fault(feedback):
     """What a marker's "What is missing or wrong" part says, when it says something is: "" for "Nothing is missing or wrong"."""
-    part = re.search(r"(?is)what is (?:missing or wrong|wrong or missing)\W*(.*?)(?=\n[\s*#_]*next (?:step|stage)|\Z)", feedback or "")
+    # Round 23's marker headed the part "What is wrong:" and began Correct over (4W)^2 = 4W^2.
+    part = re.search(r"(?is)what is (?:missing or wrong|wrong or missing|wrong|missing)\b[\s*_#:>.\-]*(.*?)(?=\n[\s*#_]*next (?:step|stage)|\Z)", feedback or "")
     words = re.sub(r"[*_#>\-\s]+", " ", part.group(1)).strip() if part else ""
-    return "" if not words or re.match(r"(?i)(?:nothing|none|no\b|n/?a\b|not applicable)", words) else words
+    return "" if not words or re.match(r"(?i)(?:nothing|none|no\b|n/?a\b|not applicable|there is nothing|there are no)", words) else words
 
 
 _VERDICT = r"\W*(?:your answer is\W*)?(correct|partly correct|partially correct|incorrect)\b"
-_DRAFT = re.compile(r"(?i)\bwait\b[,.!]?\s+(?:let|look|that|no\b|actually|i\b)|\bself-correction\b|\bapologi(?:es|[sz]e)\b|"
-                    r"\bon recomputation\b|\blet(?:'|’)?s (?:re-?evaluate|re-?check|check again)\b")
+# Round 23's feedback had "Wait—let us recompute Step 4" and "Wait, let us recompute strictly" under a Correct header.
+_DRAFT = re.compile(r"(?i)\bwait\b[,.!—–-]?\s*(?:let|look|that|no\b|actually|i\b)|\bself-correction\b|\bapologi(?:es|[sz]e)\b|"
+                    r"\bon recomputation\b|\blet(?:'|’)?s (?:re-?evaluate|re-?check|re-?compute|check again)\b|"
+                    r"\blet us (?:re-?evaluate|re-?check|re-?compute|check again)\b|\brecompute strictly\b")
 
 
 def verdict(feedback):
@@ -264,6 +267,9 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
                 "when a bracket is subtracted. Before saying the answer disagrees with the lesson, find the lesson's own line and "
                 "quote it exactly; when the lesson says what the learner wrote, the learner is right. Begin with Correct only when "
                 "nothing is missing or wrong. "
+                # Round 23's learner wrote "I worked (-2)^2 as -4 here", carried the -4 to a = -4, and was praised for correcting it.
+                "A slip the learner points out is still an error when the later working uses the wrong value: check that every later "
+                "step uses the corrected value before crediting a correction. "
                 "Use $...$ LaTeX for maths. Keep it under 200 words. " + GUIDANCE)},
             {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
         ]
@@ -309,8 +315,20 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
                  "recompute that step. Keep each error you can find in the learner's answer, drop any you cannot, and begin with "
                  "the verdict that follows. Reply with the final feedback only, with no rechecking in it."}],
                 "lesson-answer-check", image) or reply
+            # Round 23's rewrite still had "Wait, let us recompute strictly" in it, so a draft left in is sent back once more.
+            doubt = draft_feedback(reply)
+            if doubt:
+                reply = model_mark(model_reply, model_reply_vision, "education", messages + [
+                    {"role": "assistant", "content": reply},
+                    {"role": "user", "content": f"Your feedback still works the marking out again ({doubt[:300]}). Settle each step "
+                     "first, then reply with the final feedback only: the verdict, what is right, what is missing or wrong, and the "
+                     "next step, with no rechecking in it."}], "lesson-answer-check", image) or reply
             if found and called_correct(reply):
                 reply = "**Partly correct.** Checking your working found an error: " + " ".join(found) + "\n\n" + reply
+        # Feedback that still begins Correct over an error it names is not correct.
+        start = called_correct(reply)
+        if start and named_fault(reply):
+            reply = "**Partly correct.** " + re.sub(r"^[\s.!:*_]*", "", reply[start.end():])
         return {"feedback": reply.strip()[:20000], "notice": "AI feedback, not a verified mark."}
 
     @router.post("/answer-images", status_code=201)

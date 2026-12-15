@@ -50,6 +50,9 @@ def strip_contamination(text):
         # Round 20 left a line of just "." after display maths and a bare "**" after console output.
         if block is None and re.fullmatch(r"\s*(?:\.|\*\*)\s*", line):
             continue
+        # Round 23's l2algebra worked steps each began "Search: $16 \div 1 = 16$", a scaffold word the learner could not follow.
+        if block is None:
+            line = re.sub(r"^(\s*(?:[-*]\s+)?)[*_]*search[*_]*\s*:[*_]*\s*(?=\S)", r"\1", line, flags=re.I)
         if block is not None:
             block.append(line)
             if line.strip().startswith("```"):

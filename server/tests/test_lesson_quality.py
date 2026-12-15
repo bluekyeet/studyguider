@@ -787,3 +787,8 @@ def test_the_last_repair_drops_a_repeated_your_turn_and_any_past_five(monkeypatc
     # Five Your Turns with no repeat are left as they are.
     five = HEI_MAHI + practice_sections(5)
     assert lesson_quality._final_repair(five, True, set(), None, (), ())[:2] == (five, [])
+
+
+def test_a_search_scaffold_word_before_a_worked_step_is_dropped():
+    text = "Step 1\nSearch: $16 \div 1 = 16$, and $n^6 \div n^3 = n^3$.\n- **Search:** Numerator is $5y$.\n```python\nsearch: int = 1\n```\nSearch engines rank pages."
+    assert strip_contamination(text) == "Step 1\n$16 \div 1 = 16$, and $n^6 \div n^3 = n^3$.\n- Numerator is $5y$.\n```python\nsearch: int = 1\n```\nSearch engines rank pages."

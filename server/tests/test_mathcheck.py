@@ -308,3 +308,34 @@ def test_a_number_against_a_bracket_multiplies_it():
     assert arithmetic_problems("f(-2) = 2(-8) - 24(-2) + 7 = 39") == []
     assert arithmetic_problems("196 - 4(3)(5) = 196 - 60 = 136") == []
     assert arithmetic_problems("f(2) = 9") == []
+
+
+def test_a_solution_that_does_not_solve_the_equation_before_it_is_found():
+    # Round 23's learner went from "-3 = 5x" to "x = 3/5" and was marked correct.
+    found = mathcheck.answer_problems("Solve $2^{3(x-1)} = 16^{2x}$.", "Step 4: Subtract 3x from both sides: -3 = 5x.\n"
+                                      "Step 5: Divide by 5: x = 3/5.\nFinal answer: x = 3/5.")
+    assert found == ["The working solves $-3 = 5x$ as $x = 3/5$, but that equation gives $x = -0.6$."]
+    for answer in ["-3 = 5x, so x = -3/5", "5x = -3\nx = -0.6", "2x - 1 = 0, so x = 1/2\nx + 3 = 0, so x = -3\nCheck x = 1/2: it works.",
+                   "x^2 = 9, so x = 3 or x = -3", "3x + 1 = 7\nTry x = 5: no.\nx = 2", "4x = 9, so x ≈ 2.25\nx = 2.3"]:
+        assert mathcheck.answer_problems("", answer) == [], answer
+
+
+def test_a_power_that_changes_a_term_is_found():
+    # Round 23's learner wrote "(4W)^2 = 4W^2" and got the area 16r^2/5 for 16r^2/17.
+    assert [p["claim"] for p in mathcheck.power_problems("$(4W)^2 = 4W^2$")] == ["(4W)^2 = 4W^2"]
+    assert mathcheck.answer_problems("", "Substitute L = 4W. I wrote (4W)^2 = 4W^2, so 4W^2 + W^2 = 4r^2.")
+    for text in ["$(4W)^2 = 16W^2$", "$3x^2 = 12x$", "$(4W)^2 + W^2 = 4r^2$", "$x^{-1} = \frac{1}{x}$", "$2x = 6$",
+                 "A common mistake is $(4W)^2 = 4W^2$.", "$(R1 - R) / (R R1) = 1/R2$"]:
+        assert mathcheck.power_problems(text) == [], text
+    # A list bullet is not a minus sign.
+    assert mathcheck.answer_problems("", "- -3/x = -3x^-1.\n- 6 sqrt(x) = 6x^(1/2).") == []
+
+
+def test_a_value_worked_as_another_is_checked_and_a_slip_put_right_later_is_not():
+    # Round 23's learner wrote "I worked (-2)^2 as -4 here" and carried it on; another wrote "y = 3(5) - 1 = 15" and then
+    # "I went back and saw 3(5) - 1 = 15 - 1 = 14".
+    assert mathcheck.answer_problems("", "I worked (-2)^2 as -4 here, so 11 = -4 - 2a + b.") == [
+        "The working states (-2)^2 = -4, but that comes to 4, not -4."]
+    assert mathcheck.answer_problems("", "I worked (-2)^2 as 4 here.") == []
+    assert mathcheck.answer_problems("", "When x = 5, y = 3(5) - 1 = 15.\nI went back and saw 3(5) - 1 = 15 - 1 = 14.") == []
+    assert mathcheck.answer_problems("", "When x = 5, y = 3(5) - 1 = 15.")

@@ -254,3 +254,30 @@ def test_correct_feedback_with_false_arithmetic_of_its_own_is_asked_again():
                                                   "answer": "196 - 4(3)(5) = 196 - 60 = 136"}).json()["feedback"]
     assert len(asks) == 3 and "136 is false: it comes to 256" in asks[1][-1]["content"]
     assert feedback.startswith("**Partly correct.**")
+
+
+def test_a_draft_left_in_is_asked_again_and_a_correct_over_a_named_fault_is_not_kept():
+    # Round 23's marker began Correct over "What is wrong:" with "Wait, let us recompute strictly" in it, and another wrote
+    # "Wait—let us recompute Step 4".
+    from answer_media import draft_feedback, named_fault
+    assert "recompute" in draft_feedback("**Correct.** Wait—let us recompute Step 4: $-3 = 5x$ gives $x = -3/5$.")
+    assert "recompute" in draft_feedback("**Correct.** Wait, let us recompute strictly.")
+    assert "(4W)^2" in named_fault("**Correct.**\n\n**What is wrong:**\n- $(4W)^2$ is $16W^2$, not $4W^2$.\n\n**Next step:** Go on.")
+    assert named_fault("Correct.\n\nWhat is missing:\nThere is nothing missing.") == ""
+    asks = []
+    replies = iter(["**Incorrect.** Wait, let us recompute strictly.", "**Correct.** Wait, let us recompute strictly. It holds.",
+                    "**Correct.**\n\nWhat is wrong:\nStep 2 gives $4W^2$ for $(4W)^2$.\n\nNext step:\nRedo it."])
+    api = client(Images(), model_reply=lambda model, messages, task: asks.append(messages) or next(replies))
+    feedback = api.post("/lessons/1/check", json={"question": "Find the area.", "answer": "Area = 16r^2/17"}).json()["feedback"]
+    assert len(asks) == 3 and "still works the marking out again" in asks[2][-1]["content"]
+    assert feedback.startswith("**Partly correct.** What is wrong:")
+
+
+def test_the_marker_is_told_a_slip_carried_on_is_still_an_error():
+    # Round 23's learner wrote "I worked (-2)^2 as -4 here", carried the -4 to a = -4, and was praised for correcting it.
+    seen = {}
+    api = client(Images(), model_reply=lambda model, messages, task: seen.update(messages=messages) or "**Partly correct.** $(-2)^2 = 4$.")
+    api.post("/lessons/1/check", json={"question": "Find a and b.", "answer": "I worked (-2)^2 as -4 here, so 11 = -4 - 2a + b."})
+    payload = json.loads(seen["messages"][1]["content"])
+    assert "a slip the learner points out is still an error" in seen["messages"][0]["content"].lower()
+    assert any("(-2)^2 = -4" in error for error in payload["errors_found_by_code"])
