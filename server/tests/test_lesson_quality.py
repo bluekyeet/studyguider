@@ -707,3 +707,16 @@ def test_the_last_your_turn_must_be_free_recall():
     ending_on_a_question = practice_sections(3).replace("Without looking back, write the key ideas of this lesson.", "Solve $x + 2 = 5$.")
     assert any("free-recall" in issue for issue in teaching_structure_issues(ending_on_a_question))
     assert not teaching_structure_issues(practice_sections(4))
+
+
+def test_an_assert_failure_names_the_line_the_assert_is_on():
+    full = (HEI_MAHI + "## Explanation\n" + "word " * 1000 + "\n### Worked Example 1\nSolve $2x^2 - 7x + 3 = 0$.\n"
+            "### Worked Example 2\nSolve $x + 4 = 9$.\n" + practice_sections(3))
+    program = ("```c\n#include <assert.h>\n#include <stdio.h>\n\nint get_element(int index) {\n    assert(index >= 0);\n"
+               "    return index;\n}\nint main(void) { return get_element(-1); }\n```\nIt prints:\n```text\n{}\n```\n")
+    wrong = full.replace("Solve $x + 4 = 9$.", program.replace("{}", "Assertion failed: (index >= 0), file main.c, line 6"))
+    assert any("line 6" in issue and "line 5" in issue for issue in teaching_depth_issues(wrong))
+    right = full.replace("Solve $x + 4 = 9$.", program.replace("{}", "Assertion failed: (index >= 0), file main.c, line 5"))
+    assert not any("assert failed on line" in issue for issue in teaching_depth_issues(right))
+    glibc = full.replace("Solve $x + 4 = 9$.", program.replace("{}", "main: main.c:7: get_element: Assertion `index >= 0' failed."))
+    assert any("line 7" in issue for issue in teaching_depth_issues(glibc))

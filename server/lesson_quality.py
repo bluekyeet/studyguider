@@ -298,6 +298,22 @@ def teaching_depth_issues(text):
             issues.append("Each output block must be exactly what the code above it prints; a program with no print statement "
                           "prints nothing, so add the print line or remove the output.")
             break
+    # Round 20's assert failed on line 5 of the program but the output said "line 6".
+    for code, output in re.findall(r"(?ims)^\s*```\s*(?!text|output|console|plain)[a-z+#]+\s*$(.*?)^\s*```\s*$\s*"
+                                   r"(?:[^\n`]*\n){0,2}\s*```\s*(?:text|output|console|plain)?\s*$(.*?)^\s*```", teaching):
+        failed = (re.search(r"Assertion failed: \(?(.+?)\)?, (?:function [^,]+, )?file [^,]+, line (\d+)", output)
+                  or re.search(r":(\d+): [^\n:]*: Assertion [`'](.+?)' failed", output))
+        if not failed:
+            continue
+        expr, said = (failed[1], failed[2]) if failed.re.pattern.startswith("Assertion") else (failed[2], failed[1])
+        lines = code.lstrip("\n").split("\n")
+        found = [n for n, line in enumerate(lines, 1)
+                 if re.search(r"\bassert\s*\(", line) and re.sub(r"\s", "", expr) in re.sub(r"\s", "", line)]
+        if found and int(said) not in found:
+            issues.append(f"The output says the assert failed on line {said}, but 'assert({expr.strip()})' is on line "
+                          f"{found[0]} of the program above it; count the lines from the first line of the code block and "
+                          "fix the line number.")
+            break
     # Round 14's opening listed the previous lesson's headings ("builds on Sections: Worked Example 1: ...").
     opening = text.lstrip().split("\n", 1)[0]
     if re.search(r"(?i)builds on", opening) and re.search(r"(?i)\bsections?\b|worked example|your turn", opening):
