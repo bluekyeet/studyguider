@@ -73,7 +73,7 @@ STRUCTURE = ("Structure the lesson in this order. "
 
 def lesson_recap(text, limit=2500):
     """What a lesson taught, for the next lesson's Hei Mahi: its section headings, then its summary."""
-    headings = [h for h in re.findall(r"(?m)^#{1,3} +(.+?)\s*$", text) if not re.match(r"(?i)your turn|hei mahi", h)]
+    headings = [h for h in re.findall(r"(?m)^#{1,3} +(.+?)\s*$", text) if not re.match(r"(?i)your turn|hei mahi|(?:\d{1,2}\)\s*)?learning goal", h)]
     summary = re.split(r"(?im)^#{1,3} +.*summary.*$", text, maxsplit=1)
     recap = "Sections: " + "; ".join(headings) + ("\n\nSummary:" + summary[1] if len(summary) > 1 else "")
     return recap[:limit]

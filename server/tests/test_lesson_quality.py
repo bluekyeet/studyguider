@@ -100,7 +100,7 @@ def test_structure_failure_can_be_rewritten_and_promoted():
     assert (lesson, json.loads(review), status) == (corrected, {"pass": True, "issues": []}, "passed")
 
 
-HEI_MAHI = "## Hei Mahi\n1. What is 3 times 4?\n## Hei Mahi answers\n1. 12.\n"
+HEI_MAHI = "## Learning goal\nMultiply small numbers.\n## Hei Mahi\n1. What is 3 times 4?\n## Hei Mahi answers\n1. 12.\n"
 
 
 def test_thin_or_example_free_teaching_is_asked_to_expand():
@@ -121,6 +121,8 @@ def test_thin_or_example_free_teaching_is_asked_to_expand():
     one = full.replace("### Worked Example 2: Negatives", "Also,")
     assert any("one more" in issue for issue in teaching_depth_issues(one))
     assert any("Hei Mahi" in issue for issue in teaching_depth_issues(full.replace(HEI_MAHI, "")))
+    assert any("Learning goal" in issue for issue in teaching_depth_issues(full.replace("## Learning goal\nMultiply small numbers.\n", "")))
+    assert not teaching_depth_issues(full.replace("## Learning goal", "## 1) Learning Goals"))
     # Words in the practice sections do not count as teaching.
     assert teaching_depth_issues("## Explanation\nShort.\n### Your Turn 1\n" + "word " * 1000)
 

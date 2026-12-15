@@ -219,6 +219,10 @@ def teaching_depth_issues(text):
     if not re.search(r"(?im)^#{1,3} +hei mahi\s*$", teaching):
         issues.append("Start with a '## Hei Mahi' do-now: three to five quick questions on the previous lesson and today's "
                       "ideas, answered in a '## Hei Mahi answers' section straight after.")
+    # Round 20's algebra and mechanics lessons opened straight into the do-now with no goal for the learner to aim at.
+    if not re.search(r"(?im)^#{1,3} +(?:\d{1,2}\)\s*)?learning goals?\b", teaching):
+        issues.append("Add a '## Learning goal' section before the Hei Mahi that says in plain words what the learner will be "
+                      "able to do by the end of the lesson.")
     # Round 6's answers said "taught in the previous lesson", and round 7's named course-outline sections the lesson never had.
     answers = re.search(r"(?ims)^#{1,3} +hei mahi answers\s*$(.*?)(?=^#{1,3} )", teaching)
     if answers and re.search(r"(?i)\b(?:(?:previous|last|yesterday(?:'|’)?s|today(?:'|’)?s) lesson|(?:taught|covered|explained|"

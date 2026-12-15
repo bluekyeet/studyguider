@@ -306,7 +306,7 @@ def test_the_next_lesson_builds_on_the_last_one_the_learner_was_shown():
     review["failed"] = False
     client.post("/topics/1/lessons", json={"query": "next"})
     recap = [json.loads(m[1]["content"]) for _, m in calls if '"previous_lesson"' in m[1]["content"]][-1]["previous_lesson"]
-    assert "Learning goal" in recap and "never saw" not in recap
+    assert "Worked example" in recap and "never saw" not in recap
 
 
 def test_generation_cannot_promote_missing_practice_despite_reviewer_approval():
