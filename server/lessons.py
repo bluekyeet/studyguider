@@ -549,19 +549,21 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
             if from_beginning:
                 system += (" These passages are the very start of the material: this is the first lesson, so assume no "
                            "prior knowledge of the topic and begin with its opening ideas and vocabulary.")
+        beyond = ""
         if all_taught:
             # Round 20's programming material ran out after day 1, and day 4 traced day 1's loops again.
-            system += (" Every passage of the course material has already been taught in earlier lessons, so these sources "
-                       "are ones the learner has met before. Do not work their examples again: teach the next skills the "
-                       "learning_topic needs that no earlier lesson reached, building on the sources and labelled as general "
-                       "knowledge where they go beyond them, with programs and problems no earlier lesson used.")
+            beyond = ("Every passage of the course material has already been taught in earlier lessons, so these sources "
+                      "are ones the learner has met before. Do not work their examples again: teach the next skills the "
+                      "learning_topic needs that no earlier lesson reached, building on the sources and labelled as general "
+                      "knowledge where they go beyond them, with programs and problems no earlier lesson used.")
             # Told only that, round 20's day 4 programming taught asserts and off-by-one loops for the fourth time.
             worked = list(dict.fromkeys(re.sub(r"(?i)^worked example \d+:?\s*", "", h).strip() for r in shown
                                         for h in re.findall(r"(?im)^#{2,4} +(worked example[^\n]*)$", r[0])))
             if worked:
-                system += (" Earlier lessons already worked these: " + "; ".join(worked[:30]) + ". Every worked example "
+                beyond += (" Earlier lessons already worked these: " + "; ".join(worked[:30]) + ". Every worked example "
                            "and Your Turn here practises a skill, feature or tool of the learning_topic that is not in that "
                            "list, except where it answers one of learner_questions.")
+            system += " " + beyond
         if previous and not from_beginning:
             system += (" The learner has already been taught previous_lesson, earlier_lessons and completed_lessons: do not teach their ideas "
                        "again from the start. Recap them in at most three short bullet points, with no worked example or Your Turn "
@@ -609,7 +611,7 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
         if not isinstance(lesson, str) or not lesson.strip() or len(lesson) > MAX_MODEL_TEXT:
             raise HTTPException(502, "Model returned an invalid or oversized lesson")
         from lesson_quality import review_and_revise
-        lesson, review, review_status = review_and_revise(lesson, evidence, model_reply, report, [r[0] for r in shown])
+        lesson, review, review_status = review_and_revise(lesson, evidence, model_reply, report, [r[0] for r in shown], beyond)
         report("saving", "Saving")
         with connect() as db:
             if body._schedule_run is not None:

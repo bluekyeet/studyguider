@@ -519,10 +519,13 @@ def test_the_rewrite_is_told_every_problem_earlier_lessons_used(monkeypatch):
             return json.dumps({"pass": True, "issues": []})
         sent.append(json.loads(messages[-1]["content"]))
         assert "problems_already_used" in messages[0]["content"]
+        # A course whose material is all taught keeps the rewrite on skills no earlier lesson worked.
+        assert messages[0]["content"].endswith(" Earlier lessons already worked these: Factorising.")
         return synthetic_lesson()
 
     draft = synthetic_lesson().replace("### Your Turn 2\n", "### Your Turn 2\nSolve $x^2 + 9x + 20 = 0$.\n")
-    lesson, review, status = review_and_revise(draft, {}, reply, earlier=earlier)
+    lesson, review, status = review_and_revise(draft, {}, reply, earlier=earlier,
+                                               beyond="Earlier lessons already worked these: Factorising.")
     assert status == "passed" and sent[0]["problems_already_used"] == ["x^2+7x+10=0", "x^2+9x+20=0"]
     assert any("in Your Turn 2 was already worked" in issue and "already used $x^2+9x+20=0$, $x^2+7x+10=0$." in issue
                for issue in sent[0]["issues"])
