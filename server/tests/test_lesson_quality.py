@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from lesson_quality import review_and_revise, collapse_citations, contamination_issues, draft_text_issues, formula_issues, grade_label_issues, strip_grade_tags, strip_contamination, teaching_depth_issues, teaching_structure_issues
+from lesson_quality import review_and_revise, collapse_citations, contamination_issues, copied_example_issues, draft_text_issues, formula_issues, grade_label_issues, strip_grade_tags, strip_contamination, teaching_depth_issues, teaching_structure_issues
 
 
 def practice_sections(count=3):
@@ -167,15 +167,22 @@ def test_outputs_match_code_and_your_turns_do_not_copy_examples():
     full = (HEI_MAHI + "## Explanation\n" + "word " * 1000 + "\n### Worked Example 1\nSolve $2x^2 - 7x + 3 = 0$ using $v = u + at$.\n"
             "### Worked Example 2\nSolve $x + 4 = 9$.\n" + practice_sections(3))
     assert not teaching_depth_issues(full)
-    assert not teaching_depth_issues(full.replace("Explain what frequency", "Use $v = u + at$ to explain what frequency"))
+    assert not copied_example_issues(full)
+    assert not copied_example_issues(full.replace("Explain what frequency", "Use $v = u + at$ to explain what frequency"))
     copied = full.replace("### Your Turn 2\n", "### Your Turn 2\nSolve $2x^2 - 7x + 3 = 0$.\n")
-    assert any("$2x^2 - 7x + 3 = 0$" in issue for issue in teaching_depth_issues(copied))
+    assert any("$2x^2 - 7x + 3 = 0$" in issue for issue in copied_example_issues(copied))
     assumed = full.replace("## Explanation\n", "## Explanation\nThis lesson assumes you already know loops.\n")
     assert any("builds on" in issue for issue in teaching_depth_issues(assumed))
+    headings = "This lesson builds on Sections: Worked Example 1: Loops, recapped below.\n" + full
+    assert any("not as section" in issue for issue in teaching_depth_issues(headings))
+    assert not teaching_depth_issues("This lesson builds on loops and printing values, recapped below.\n" + full)
     silent = full.replace("Solve $x + 4 = 9$.", "```cpp\nfor (int i = 0; i < 3; i++) {\n    // runs\n}\n```\nOutput:\n```text\nrun 1\n```")
     assert any("exactly what the code" in issue for issue in teaching_depth_issues(silent))
     printed = silent.replace("// runs", 'std::cout << "run " << i;')
     assert not any("exactly what the code" in issue for issue in teaching_depth_issues(printed))
+    mixed = printed.replace("### Worked Example 2", "```java\nassert x > 0;\n```\n### Worked Example 2")
+    assert any("mix cpp, java" in issue for issue in teaching_depth_issues(mixed))
+    assert not any("mix" in issue for issue in teaching_depth_issues(printed.replace("```cpp", "```c++")))
 
 
 def test_grade_labels_are_stripped_or_flagged_after_the_learning_goal():

@@ -220,21 +220,38 @@ def teaching_depth_issues(text):
             issues.append("Each output block must be exactly what the code above it prints; a program with no print statement "
                           "prints nothing, so add the print line or remove the output.")
             break
+    # Round 14's opening listed the previous lesson's headings ("builds on Sections: Worked Example 1: ...").
+    opening = text.lstrip().split("\n", 1)[0]
+    if re.search(r"(?i)builds on", opening) and re.search(r"(?i)\bsections?\b|worked example|your turn", opening):
+        issues.append("Say what the lesson builds on as skills in plain words (such as 'writing a loop and printing values'), "
+                      "not as section or worked example names.")
+    # Round 14's raters found C, C++ and Java in one short lesson too much for a beginner.
+    languages = {{"c++": "cpp", "js": "javascript"}.get(name, name) for name in
+                 re.findall(r"(?im)^\s*```\s*(c|c\+\+|cpp|java|python|javascript|js|csharp)\s*$", text)}
+    if len(languages) > 1:
+        issues.append(f"The programs mix {', '.join(sorted(languages))}; write every program in one of them (asserts and unit "
+                      "tests exist in each) so a beginner learns one set of syntax.")
     yours = re.findall(r"(?ims)^#{1,3} your\s+turn[^\n]*$(.*?)(?=^#{1,3} |\Z)", text)[:-1]
-    # Round 12's Your Turn 4 was Worked Example 7's equation, so learners copied instead of practising.
-    examples_text = " ".join(re.findall(r"(?ims)^#{2,4} +worked example[^\n]*$(.*?)(?=^#{1,4} |\Z)", teaching))
-    # Only equations with numbers in them: a general formula such as $v = u + at$ is meant to be reused.
-    shown = {re.sub(r"\s+", "", f) for f in re.findall(r"\$([^$]{6,})\$", examples_text)
-             if "=" in f and len(re.findall(r"(?<![_^\d.])\d+", f)) >= 2}
-    copied = next((f for body in yours for f in re.findall(r"\$([^$]{6,})\$", body) if re.sub(r"\s+", "", f) in shown), None)
-    if copied:
-        issues.append(f"A Your Turn repeats a worked example's ${copied}$; practise the same method on different values.")
     # Round 12's programming Your Turns only asked for explanations, so nobody traced or fixed any code.
     if re.search(r"(?im)^\s*```\s*(?:c|c\+\+|cpp|java|python|javascript|js|csharp)\s*$", teaching) and yours \
             and sum("```" in body for body in yours) * 2 < len(yours):
         issues.append("Give at least half the Your Turns (before the free-recall one) a short program in a fenced block to "
                       "trace, fix or extend, saying what output a correct answer gives, instead of only asking for an explanation.")
     return issues
+
+
+def copied_example_issues(text):
+    """A Your Turn that repeats a worked example's equation, checked on every attempt."""
+    teaching = re.split(r"(?im)^#{1,3} your\s+turn\b", text, maxsplit=1)[0]
+    yours = re.findall(r"(?ims)^#{1,3} your\s+turn[^\n]*$(.*?)(?=^#{1,3} |\Z)", text)[:-1]
+    # Round 12's Your Turn 4 was Worked Example 7's equation, so learners copied instead of practising; round 14's
+    # reviser put it back after the first draft was checked.
+    examples_text = " ".join(re.findall(r"(?ims)^#{2,4} +worked example[^\n]*$(.*?)(?=^#{1,4} |\Z)", teaching))
+    # Only equations with numbers in them: a general formula such as $v = u + at$ is meant to be reused.
+    shown = {re.sub(r"\s+", "", f) for f in re.findall(r"\$([^$]{6,})\$", examples_text)
+             if "=" in f and len(re.findall(r"(?<![_^\d.])\d+", f)) >= 2}
+    copied = next((f for body in yours for f in re.findall(r"\$([^$]{6,})\$", body) if re.sub(r"\s+", "", f) in shown), None)
+    return [f"A Your Turn repeats a worked example's ${copied}$; practise the same method on different values."] if copied else []
 
 
 def formula_issues(text):
@@ -323,7 +340,7 @@ def review_and_revise(lesson, evidence, model_reply, progress=None):
                 verdict["issues"] += [f"A beginner would get stuck here; explain it in the lesson: {b[:300]}" for b in blockers[:5]]
                 last_review = json.dumps(verdict)
             # Arithmetic is checked in code (mathcheck.py), since a reviewing model can pass a wrong sum.
-            issues = contamination_issues(lesson) + formula_issues(lesson) + teaching_structure_issues(lesson) + draft_text_issues(lesson) + grade_label_issues(lesson) + mathcheck.issues(lesson)
+            issues = contamination_issues(lesson) + formula_issues(lesson) + teaching_structure_issues(lesson) + draft_text_issues(lesson) + grade_label_issues(lesson) + copied_example_issues(lesson) + mathcheck.issues(lesson)
             # Depth is asked for once, so a short but sound lesson is never flagged for its length.
             if attempt == 0:
                 issues += teaching_depth_issues(lesson)
