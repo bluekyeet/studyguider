@@ -448,3 +448,10 @@ def test_group_heading_above_the_practice_is_dropped():
     # A numbered section at the wrong level is still the writer's to fix.
     wrong = practice_sections().replace("### Your Turn 2", "## Your Turn 2")
     assert strip_contamination(wrong) == wrong
+
+
+def test_the_prompts_explanation_chunks_label_is_not_left_as_a_heading():
+    lesson = "## Hei Mahi answers\n1. 4\n## Explanation chunks\n### Prerequisite Recaps\nA loop repeats.\n"
+    assert strip_contamination(lesson) == "## Hei Mahi answers\n1. 4\n### Prerequisite Recaps\nA loop repeats.\n"
+    # Prose that mentions the words is kept.
+    assert strip_contamination("Read it in explanation chunks.") == "Read it in explanation chunks."

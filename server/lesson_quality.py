@@ -39,6 +39,9 @@ def strip_contamination(text):
         # "## Your Turn Questions" above the numbered sections: models keep writing it, and it would end the page before them.
         if block is None and re.match(r"(?i)\s*#{1,2} your\s+turn\b(?!\s*\d)", line):
             continue
+        # Day 3 and 4 programming lessons headed their teaching with the prompt's own label, "## Explanation chunks".
+        if block is None and re.match(r"(?i)\s*#{1,3} (?:small )?explanation chunks?\s*:?\s*$", line):
+            continue
         if block is not None:
             block.append(line)
             if line.strip().startswith("```"):
