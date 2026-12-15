@@ -297,8 +297,11 @@ def repeat_issues(text, earlier=()):
     # Round 19's reviser kept day 4's repeat through three attempts, so the issue names the section it sits in.
     sections = re.findall(r"(?ms)^#{2,4} +([^\n]*)$(.*?)(?=^#{1,4} |\Z)", text)
     where = lambda p: next((f" in {h.strip()}" for h, body in sections if p in lesson_problems(f"### Your Turn\n{body}")), "")
+    # Told only of the one repeat, the reviser picked another textbook favourite earlier lessons had also used.
+    avoid = ", ".join(f"${p}$" for p in sorted(seen)[:20])
     return [f"${p}${where(p)} was already worked or set in an earlier lesson; replace it with a fresh problem the learner "
-            f"has not met, with different numbers." for p in sorted(lesson_problems(text) & seen)[:3]]
+            f"has not met, choosing new numbers yourself rather than a common textbook example. Earlier lessons already "
+            f"used {avoid}." for p in sorted(lesson_problems(text) & seen)[:3]]
 
 
 def formula_issues(text):
