@@ -352,6 +352,8 @@ def review_and_revise(lesson, evidence, model_reply, progress=None, earlier=()):
     from reviews import _clean_json
     last_review = None
     lesson = strip_grade_tags(collapse_citations(strip_contamination(lesson)))
+    # Round 19's reviser swapped one repeated quadratic for another earlier lessons had also used.
+    used = sorted(set().union(*(lesson_problems(text) for text in earlier))) if earlier else []
     for attempt in range(3):
         try:
             if progress:
@@ -416,8 +418,9 @@ def review_and_revise(lesson, evidence, model_reply, progress=None, earlier=()):
             if progress:
                 progress("rewriting", "Fixing the problems the reviewer found")
             revised = model_reply("education", [
-                {"role": "system", "content": "You are a tutor for a New Zealand student (NCEA or university, as the lesson says), not a coding assistant. Rewrite the COMPLETE lesson in New Zealand English, fixing the review issues using only supplied sources. Preserve citations, teach in small chunks, keep the Hei Mahi and its answers and every explanation and worked example on the learning goal (never shorten the teaching to fix an issue; when the review names material off the goal, such as game cheat codes, replace it with an example on the goal), include 3–5 complete unsolved Your Turn tasks under sequential headings exactly '### Your Turn 1', '### Your Turn 2', etc., and correct LaTeX. Return only the complete lesson, never a patch or change summary."},
-                {"role": "user", "content": json.dumps({"lesson": lesson, "evidence": evidence, "issues": verdict["issues"]}, ensure_ascii=False)},
+                {"role": "system", "content": "You are a tutor for a New Zealand student (NCEA or university, as the lesson says), not a coding assistant. Rewrite the COMPLETE lesson in New Zealand English, fixing the review issues using only supplied sources. Preserve citations, teach in small chunks, keep the Hei Mahi and its answers and every explanation and worked example on the learning goal (never shorten the teaching to fix an issue; when the review names material off the goal, such as game cheat codes, replace it with an example on the goal), include 3–5 complete unsolved Your Turn tasks under sequential headings exactly '### Your Turn 1', '### Your Turn 2', etc., and correct LaTeX. Never use a problem in problems_already_used, even one the sources give. Return only the complete lesson, never a patch or change summary."},
+                {"role": "user", "content": json.dumps({"lesson": lesson, "evidence": evidence, "issues": verdict["issues"],
+                                                        "problems_already_used": used[:40]}, ensure_ascii=False)},
             ], task="lesson-revise")
             if not isinstance(revised, str) or not revised.strip() or len(revised) > 100000:
                 raise ValueError("Invalid revision")
