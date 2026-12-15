@@ -606,6 +606,12 @@ def formula_issues(text):
                 issues.append("Unexpected closing brace inside a LaTeX formula.")
     if delimiter:
         issues.append("Unclosed LaTeX maths delimiter; close each $...$ or $$...$$ formula.")
+    # Round 20's day 4 l2algebra lined up its elimination in a bare \begin{align*}, which the app shows as raw text.
+    outside = re.sub(r"(?s)\$\$.*?\$\$|\$[^$]*\$", "", text.replace("\\$", ""))
+    bare = re.search(r"\\(?:begin|end)\{[a-z*]+\}|\\(?:frac|sqrt|times|implies)\b", outside)
+    if not issues and bare:
+        issues.append(f"{bare.group()} is outside $...$, so the app shows it as raw text; put every piece of maths, "
+                      f"including aligned working, inside $...$ or $$...$$.")
     if not issues and formulas:
         try:
             checked = subprocess.run(["node", str(Path(__file__).with_name("check_formula.cjs"))],

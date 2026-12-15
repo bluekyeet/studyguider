@@ -529,6 +529,8 @@ def test_valid_formula_structure(text):
 @pytest.mark.parametrize("text", [
     r"$\frac{8}{20$", r"$x} + {y$", "$x", "$$x$", "$ $",
     r"\(f = 0.4\)", r"\[x\]",
+    # Round 20's day 4 l2algebra lined up its elimination outside any $$.
+    "Align them:\n  \\begin{align*}\n  2 - a + b &= -5 \\\\\n  \\end{align*}", r"Half of $x$ is \frac{x}{2}.",
 ])
 def test_invalid_formula_structure(text):
     assert formula_issues(text)
