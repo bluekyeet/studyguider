@@ -123,11 +123,12 @@ class Database:
             self.result = ("Mechanics",) if params[0] == 1 else None
         elif "SELECT 1 FROM topics" in sql:
             self.result = (1,) if params[0] == 1 else None
+        elif "SELECT lesson FROM lessons WHERE topic_id" in sql:
+            finished = self.__dict__.get("finished", set())
+            self.result = [(r[3],) for r in reversed(self.rows) if r[1] == params[0]
+                           and ("review_status IN" not in sql or r[5] in ("passed", "completed") or r[0] in finished)][:5]
         elif "completed_at IS NOT NULL" in sql:
             self.result = []
-        elif "SELECT lesson FROM lessons WHERE topic_id" in sql:
-            self.result = [(r[3],) for r in reversed(self.rows) if r[1] == params[0]
-                           and ("review_status IN" not in sql or r[5] in ("passed", "completed"))][:5]
         elif "FROM lessons WHERE topic_id" in sql:
             self.result = [r for r in reversed(self.rows) if r[1] == params[0]][params[2]:params[2] + params[1]]
         elif "UPDATE lesson_schedule_runs" in sql:
@@ -309,6 +310,12 @@ def test_the_next_lesson_builds_on_the_last_one_the_learner_was_shown():
     client.post("/topics/1/lessons", json={"query": "next"})
     recap = [json.loads(m[1]["content"]) for _, m in calls if '"previous_lesson"' in m[1]["content"]][-1]["previous_lesson"]
     assert "Worked example" in recap and "never saw" not in recap
+    # A flagged lesson the learner finished was shown to them, so the next one builds on it.
+    db.finished = {db.rows[-1][0]}
+    db.rows[-1] = db.rows[-1][:3] + ("## Sections the learner finished\n",) + db.rows[-1][4:5] + ("flagged",) + db.rows[-1][6:]
+    client.post("/topics/1/lessons", json={"query": "after"})
+    recap = [json.loads(m[1]["content"]) for _, m in calls if '"previous_lesson"' in m[1]["content"]][-1]["previous_lesson"]
+    assert "the learner finished" in recap
 
 
 def test_what_the_learner_asked_reaches_the_next_lesson():

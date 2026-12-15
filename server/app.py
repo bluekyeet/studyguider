@@ -1096,10 +1096,12 @@ def next_teaching_sources(topic_id: int, limit: int = 5):
         standards = {row[0] for row in db.execute("""SELECT DISTINCT ON (resource_id) resource_id, content FROM resource_chunks
             WHERE topic_id = %s ORDER BY resource_id, page, ordinal""", (topic_id,)).fetchall() if is_standard_document(row[1])}
         material = [row for row in material if row[1] not in standards] or material
-        # Lessons written before in-order teaching carry no ordinal, so they do not move the starting point.
+        # Lessons written before in-order teaching carry no ordinal, so they do not move the starting point. A flagged
+        # lesson the learner finished was taught all the same; round 20's day 4 taught day 3's passages again.
         taught = {(row[0], row[1], row[2]) for row in db.execute("""SELECT s->>'resource_id', (s->>'page')::int, (s->>'ordinal')::int
             FROM lessons l CROSS JOIN LATERAL jsonb_array_elements(l.sources) s
-            WHERE l.topic_id = %s AND l.review_status IN ('passed', 'completed') AND s ? 'ordinal'""", (topic_id,)).fetchall()}
+            WHERE l.topic_id = %s AND (l.review_status IN ('passed', 'completed') OR l.completed_at IS NOT NULL)
+              AND s ? 'ordinal'""", (topic_id,)).fetchall()}
         material.sort(key=lambda row: (_natural_key(row[2]), str(row[1]), row[3], row[4]))
         reached = max((i + 1 for i, row in enumerate(material) if (str(row[1]), row[3], row[4]) in taught), default=0)
         chosen = []

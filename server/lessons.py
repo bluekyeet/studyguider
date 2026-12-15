@@ -484,8 +484,10 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
                 FROM learning_topics c LEFT JOIN lessons l ON l.learning_topic_id = c.id
                 WHERE c.topic_id = %s AND c.active GROUP BY c.id""", (topic_id,)).fetchone()
             completed = db.execute("SELECT query FROM lessons WHERE topic_id = %s AND completed_at IS NOT NULL ORDER BY completed_at DESC LIMIT 20", (topic_id,)).fetchall()
-            # The last lesson the learner was shown: a flagged or unfinished draft never reaches them.
-            shown = db.execute("""SELECT lesson FROM lessons WHERE topic_id = %s AND review_status IN ('passed', 'completed')
+            # The last lesson the learner was shown: a flagged or unfinished draft never reaches them, unless they finished
+            # it. Round 20's day 4 never saw day 3's flagged lesson the learner had completed, and taught it again.
+            shown = db.execute("""SELECT lesson FROM lessons WHERE topic_id = %s
+                AND (review_status IN ('passed', 'completed') OR completed_at IS NOT NULL)
                 ORDER BY created_at DESC, id DESC LIMIT 5""", (topic_id,)).fetchall()
             previous = shown[0] if shown else None
             # The first of the material is not the first lesson when earlier lessons taught the learner from other passages.
