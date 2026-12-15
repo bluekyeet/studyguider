@@ -515,8 +515,9 @@ def _cases(text):
     for heading, body in re.findall(r"(?ims)^#{2,4} +((?:worked example|your\s+turn)[^\n]*)$(.*?)(?=^#{1,4} |\Z)", text.replace("\\$", "")):
         maths = [re.sub(r"\s+", "", f) for line in body.splitlines() for f in re.findall(r"\$([^$]+)\$", line)]
         # Round 20's mechanics was sent back for "$m = 2.45\,\text{kg}$, like $m = 0.120\,\text{kg}$" and "$12.5\,\text{kg}$":
-        # a given measurement is data, not a kind of problem, and a unit is not a variable.
-        bare = lambda f: re.sub(r"\\(?:text|mathrm)\{[^{}]*\}|\\[,;!]|\\[a-z]+", "", f, flags=re.I)
+        # a given measurement is data, not a kind of problem, and a unit is not a variable. Day 4 was sent back for
+        # "$v=1.42\,\text{ms}^{-1}$", so a unit's power goes with it.
+        bare = lambda f: re.sub(r"\\(?:text|mathrm)\{[^{}]*\}(?:\^\{?-?\d+\}?)?|\\[,;!]|\\[a-z]+", "", f, flags=re.I)
         maths = [f for f in maths if len(f) >= 5 and re.search(r"\d", f) and re.search(r"[a-z]", bare(f), re.I)
                  and not re.fullmatch(r"[A-Za-z](?:_\{?\w+\}?)?=-?[\d.]+", bare(f)) and not _general_formula(f)]
         if maths:

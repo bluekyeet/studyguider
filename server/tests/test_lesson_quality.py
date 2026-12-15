@@ -264,6 +264,9 @@ def test_outputs_match_code_and_your_turns_do_not_copy_examples():
     masses = ("### Worked Example 1\nA cart of mass $m = 2.45\\,\\text{kg}$ moves.\n"
               "### Your Turn 1\nA bob of mass $12.5\\,\\text{kg}$ swings.\n")
     assert not repeat_issues(masses, [masses.replace("2.45", "0.120").replace("12.5", "3.50")])
+    speeds = ("### Worked Example 1\nA car moves at $v = 1.42\\,\\text{ms}^{-1}$.\n"
+              "### Your Turn 1\nA cart moves at $v = 10.5\\,\\text{m}\\,\\text{s}^{-1}$.\n")
+    assert not repeat_issues(speeds, [speeds.replace("1.42", "1.566").replace("10.5", "9.50")])
     # A course taught in one language keeps to it.
     c_day = "### Worked Example 1\n```c\nprintf(\"%d\", 1);\n```\n"
     java_day = "### Worked Example 1\n```java\nSystem.out.println(1);\n```\n"
