@@ -479,8 +479,9 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
                 WHERE c.topic_id = %s AND c.active GROUP BY c.id""", (topic_id,)).fetchone()
             completed = db.execute("SELECT query FROM lessons WHERE topic_id = %s AND completed_at IS NOT NULL ORDER BY completed_at DESC LIMIT 20", (topic_id,)).fetchall()
             # The last lesson the learner was shown: a flagged or unfinished draft never reaches them.
-            previous = db.execute("""SELECT lesson FROM lessons WHERE topic_id = %s AND review_status IN ('passed', 'completed')
-                ORDER BY created_at DESC, id DESC LIMIT 1""", (topic_id,)).fetchone()
+            shown = db.execute("""SELECT lesson FROM lessons WHERE topic_id = %s AND review_status IN ('passed', 'completed')
+                ORDER BY created_at DESC, id DESC LIMIT 5""", (topic_id,)).fetchall()
+            previous = shown[0] if shown else None
             brief = lesson_brief(db, topic_id, body._phase)
             answers = db.execute("""SELECT a.question, a.answer, a.feedback FROM lesson_answers a
                 JOIN lessons l ON l.id = a.lesson_id WHERE l.topic_id = %s
@@ -561,7 +562,7 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
         if not isinstance(lesson, str) or not lesson.strip() or len(lesson) > MAX_MODEL_TEXT:
             raise HTTPException(502, "Model returned an invalid or oversized lesson")
         from lesson_quality import review_and_revise
-        lesson, review, review_status = review_and_revise(lesson, evidence, model_reply, report)
+        lesson, review, review_status = review_and_revise(lesson, evidence, model_reply, report, [r[0] for r in shown])
         report("saving", "Saving")
         with connect() as db:
             if body._schedule_run is not None:

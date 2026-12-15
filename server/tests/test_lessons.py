@@ -124,8 +124,8 @@ class Database:
         elif "completed_at IS NOT NULL" in sql:
             self.result = []
         elif "SELECT lesson FROM lessons WHERE topic_id" in sql:
-            self.result = next(((r[3],) for r in reversed(self.rows) if r[1] == params[0]
-                                and ("review_status IN" not in sql or r[5] in ("passed", "completed"))), None)
+            self.result = [(r[3],) for r in reversed(self.rows) if r[1] == params[0]
+                           and ("review_status IN" not in sql or r[5] in ("passed", "completed"))][:5]
         elif "FROM lessons WHERE topic_id" in sql:
             self.result = [r for r in reversed(self.rows) if r[1] == params[0]][params[2]:params[2] + params[1]]
         elif "UPDATE lesson_schedule_runs" in sql:

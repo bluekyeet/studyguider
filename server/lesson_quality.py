@@ -274,6 +274,28 @@ def practice_issues(text):
     return [f"A Your Turn repeats a worked example's ${copied}$; practise the same method on different values."] if copied else []
 
 
+def _problems(text):
+    """The maths with at least two numbers in a lesson's worked examples and Your Turns, without spaces: its problems."""
+    parts = re.findall(r"(?ims)^#{2,4} +(?:worked example|your\s+turn)[^\n]*$(.*?)(?=^#{1,4} |\Z)", text)
+    # Line by line, so one stray dollar sign cannot pair the rest of the lesson up wrongly. Steps such as $x + 2 = 0$
+    # or $2 \times 5 = 10$ come up in any lesson, and so do formulae such as $E = \frac{1}{2}mv^2$ and lists of
+    # values such as $t = 0, 1, 2, 3$, so only maths with a variable, some length and a number above 2 counts.
+    maths = (re.sub(r"\s+", "", f) for line in "\n".join(parts).splitlines() for f in re.findall(r"\$([^$]+)\$", line))
+    numbers = lambda f: [int(n) for n in re.findall(r"(?<![_^\d.])\d+", f)]
+    return {f for f in maths if len(f) >= 8 and "," not in f and re.search(r"[a-z]", re.sub(r"\\[a-z]+", "", f), re.I)
+            and len(numbers(f)) >= 2 and max(numbers(f)) > 2}
+
+
+def repeat_issues(text, earlier=()):
+    """A problem an earlier lesson already worked or set, so the learner meets the same numbers again."""
+    # Round 19's day 3 and day 4 algebra lessons worked $x^2 + 7x + 10 = 0$ and $\frac{15x^6}{10x^9}$, the day 2
+    # Your Turns the learner had already answered, so the later days taught nothing new.
+    seen = set().union(*(_problems(lesson) for lesson in earlier)) if earlier else set()
+    repeated = sorted(_problems(text) & seen)
+    return [f"${p}$ was already worked or set in an earlier lesson; use a fresh problem the learner has not met."
+            for p in repeated[:3]]
+
+
 def formula_issues(text):
     """Check the dollar-delimited LaTeX syntax supported by the Android renderer.
 
@@ -321,7 +343,7 @@ def formula_issues(text):
     return list(dict.fromkeys(issues))
 
 
-def review_and_revise(lesson, evidence, model_reply, progress=None):
+def review_and_revise(lesson, evidence, model_reply, progress=None, earlier=()):
     from reviews import _clean_json
     last_review = None
     lesson = strip_grade_tags(collapse_citations(strip_contamination(lesson)))
@@ -368,7 +390,7 @@ def review_and_revise(lesson, evidence, model_reply, progress=None):
                                       f"worked example or take it out: {u[:300]}" for u in untaught[:5]]
                 last_review = json.dumps(verdict)
             # Arithmetic is checked in code (mathcheck.py), since a reviewing model can pass a wrong sum.
-            issues = contamination_issues(lesson) + formula_issues(lesson) + teaching_structure_issues(lesson) + draft_text_issues(lesson) + grade_label_issues(lesson) + practice_issues(lesson) + mathcheck.issues(lesson)
+            issues = contamination_issues(lesson) + formula_issues(lesson) + teaching_structure_issues(lesson) + draft_text_issues(lesson) + grade_label_issues(lesson) + practice_issues(lesson) + repeat_issues(lesson, earlier) + mathcheck.issues(lesson)
             # Depth is asked for once, so a short but sound lesson is never flagged for its length.
             if attempt == 0:
                 issues += teaching_depth_issues(lesson)
