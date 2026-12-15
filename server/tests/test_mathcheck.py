@@ -117,6 +117,19 @@ def test_right_factorisations_pass(text):
     assert mathcheck.factor_problems(text) == []
 
 
+def test_a_wrong_simplification_is_found():
+    # Round 20's l2algebra lesson cancelled (3x + 5) from a fraction that had no such factor.
+    text = ("### Worked Example 1\nSimplify the expression $\\frac{3x^2 - 14x - 5}{x(5 + 3x)}$.\n"
+            "- Step 1: $(3x + 1)(x - 5)$\n- Step 2: or simplify as far as possible: for $\\frac{(3x + 5)^2}{x(5 + 3x)}$, cancel.\n"
+            "Final Answer: $\\frac{3x + 5}{x}$")
+    assert "not equal" in arithmetic_problems(text)[0]["message"]
+    right = ("### Worked Example 2\nSimplify $\\frac{(3x + 5)^2}{x(5 + 3x)}$.\nFinal Answer: $\\frac{3x + 5}{x}$\n"
+             "### Your Turn 1\nSimplify $\\frac{x^2 - 9}{x^2 - x - 6}$ completely.\nFinal answer: $\\frac{x + 3}{x + 2}$")
+    assert mathcheck.simplify_problems(right) == []
+    # A final answer under another heading answers another question.
+    assert mathcheck.simplify_problems("Simplify $\\frac{x^2 - 4}{x - 2}$.\n### Worked Example 3\nFinal Answer: $x - 2$") == []
+
+
 def test_a_typed_answer_is_checked_against_the_function_in_the_question():
     # Round 20: both were marked correct.
     question = "Find the stationary points of $f(x) = x^4 - 8x^2 + 5$."

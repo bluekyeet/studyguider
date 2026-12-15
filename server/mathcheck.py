@@ -179,7 +179,7 @@ def arithmetic_problems(text):
                 continue
             if not _close(computed, other, sign == "≈"):
                 problems.append({"claim": f"{expression} {sign} {result}", "computed": round(computed, 6), "stated": evaluate(other)})
-    return problems + carried_problems(text) + derivative_problems(text) + factor_problems(text) + unit_problems(text)
+    return problems + carried_problems(text) + derivative_problems(text) + factor_problems(text) + simplify_problems(text) + unit_problems(text)
 
 
 def carried_problems(text):
@@ -390,6 +390,33 @@ def factor_problems(text):
             last = (tree, pieces[0].strip())
         # The factorised form is on one of the next two lines.
         pending = 3 if says and last else max(pending - 1, 0)
+    return problems
+
+
+def simplify_problems(text):
+    """A simplified form that is not the expression it simplifies: round 20's "Simplify $\\frac{3x^2 - 14x - 5}{x(5 + 3x)}$"
+    factorised the top as $(3x + 1)(x - 5)$, then cancelled $(3x + 5)$ from another fraction and ended "Final Answer:
+    $\\frac{3x + 5}{x}$". The final answer after a "Simplify $...$" has to have the same value at several values of x."""
+    problems, asked = [], None
+    for line in (text or "").splitlines():
+        if re.match(r"\s*#{1,6}\s", line):
+            asked = None
+        question = re.search(r"(?i)\bsimplify\b[^$\n]*\$\$?([^$]+)\$", line)
+        final = re.search(r"(?i)final answer\W*\$\$?([^$]+)\$", line)
+        # "- Step 4: ... or simplify $...$" is the working, not the question it answers.
+        if question and not final and not re.match(r"(?i)\s*(?:[-*]|\d{1,2}[.)]|step\b)", line):
+            tree = function_of_x(question.group(1).split("=")[-1])
+            asked = (tree, question.group(1).strip()) if tree else None
+        elif final and asked:
+            stated = final.group(1).split("=")[-1].strip()
+            tree = function_of_x(stated)
+            pairs = [(_at(asked[0], x), _at(tree, x)) for x in _SAMPLES] if tree else []
+            pairs = [(a, b) for a, b in pairs if a is not None and b is not None]
+            if len(pairs) >= 3 and any(abs(a - b) > 1e-6 * max(1.0, abs(a)) for a, b in pairs):
+                problems.append({"claim": stated, "computed": None, "stated": None,
+                                 "message": f"The working simplifies ${asked[1]}$ to ${stated}$, but they are not equal: "
+                                            f"they give different values for the same $x$."})
+            asked = None
     return problems
 
 
