@@ -177,7 +177,7 @@ def test_outputs_match_code_and_your_turns_do_not_copy_examples():
     assert not practice_issues(full)
     assert not practice_issues(full.replace("Explain what frequency", "Use $v = u + at$ to explain what frequency"))
     copied = full.replace("### Your Turn 2\n", "### Your Turn 2\nSolve $2x^2 - 7x + 3 = 0$.\n")
-    assert any("$2x^2 - 7x + 3 = 0$" in issue for issue in practice_issues(copied))
+    assert any("Your Turn 2 repeats a worked example's $2x^2 - 7x + 3 = 0$" in issue for issue in practice_issues(copied))
     # A problem an earlier lesson worked or set is sent back; a general formula is meant to be reused.
     yesterday = "### Your Turn 3\nSolve $2x^2 - 7x + 3 = 0$ and use $v = u + at$.\n"
     assert any("$2x^2-7x+3=0$ in Worked Example 1 was" in issue for issue in repeat_issues(full, [yesterday]))

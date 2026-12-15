@@ -270,8 +270,11 @@ def practice_issues(text):
     # Only equations with numbers in them: a general formula such as $v = u + at$ is meant to be reused.
     shown = {re.sub(r"\s+", "", f) for f in re.findall(r"\$([^$]{6,})\$", examples_text)
              if "=" in f and len(re.findall(r"(?<![_^\d.])\d+", f)) >= 2}
-    copied = next((f for body in yours for f in re.findall(r"\$([^$]{6,})\$", body) if re.sub(r"\s+", "", f) in shown), None)
-    return [f"A Your Turn repeats a worked example's ${copied}$; practise the same method on different values."] if copied else []
+    copied = next(((n, f) for n, body in enumerate(yours, 1) for f in re.findall(r"\$([^$]{6,})\$", body)
+                   if re.sub(r"\s+", "", f) in shown), None)
+    # Round 19's reviser left a copy in place through three attempts when the issue did not say which Your Turn it was.
+    return [f"Your Turn {copied[0]} repeats a worked example's ${copied[1]}$; practise the same method on a different "
+            f"problem with different values."] if copied else []
 
 
 def lesson_problems(text):
