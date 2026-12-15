@@ -496,8 +496,9 @@ def lesson_problems(text):
             and len(numbers(f)) >= 2 and max(numbers(f)) > 2 and not _general_formula(f)}
 
 
-def repeat_issues(text, earlier=()):
-    """A problem an earlier lesson already worked or set, so the learner meets the same numbers again."""
+def repeat_issues(text, earlier=(), questions=()):
+    """A problem an earlier lesson already worked or set, so the learner meets the same numbers again. questions are what
+    the learner asked about the newest earlier lesson."""
     # Round 19's day 3 and day 4 algebra lessons worked $x^2 + 7x + 10 = 0$ and $\frac{15x^6}{10x^9}$, the day 2
     # Your Turns the learner had already answered, so the later days taught nothing new.
     seen = set().union(*(lesson_problems(lesson) for lesson in earlier)) if earlier else set()
@@ -533,7 +534,13 @@ def repeat_issues(text, earlier=()):
     # Round 20's day 2 algebra worked x^2+9x+20 and 5x-7=18 after day 1's x^2+7x+10 and 3x+4=19: new numbers, the same
     # case, so the learner who asked for negatives and common factors met nothing new. One revisited case is fine.
     old_cases = {shape: problem for lesson in earlier for _, shape, problem in _cases(lesson)}
-    again = [(heading, problem, old_cases[shape]) for heading, shape, problem in _cases(text) if shape in old_cases]
+    again = [(heading, shape, problem, old_cases[shape]) for heading, shape, problem in _cases(text) if shape in old_cases]
+    # Round 20's day 4 was flagged twelve times for answering day 3's asks: "a worked example of splitting the middle term
+    # where a is not 1", or the restrictions in Your Turn 2, is that Your Turn's case again. Each ask may bring back one
+    # case the newest lesson set as a Your Turn.
+    asked = [shape for heading, shape, _ in _cases(earlier[0] if questions and earlier else "") if re.match(r"(?i)your\s+turn", heading)]
+    revisited = list(dict.fromkeys(shape for _, shape, _, _ in again if shape in asked))
+    again = [(h, p, o) for h, shape, p, o in again if shape not in revisited[:len(questions)]]
     if len(again) >= 2:
         issues.append("These work the same case as an earlier lesson with only the numbers changed: "
                       + "; ".join(f"{h} (${p}$, like ${o}$)" for h, p, o in again[:6])
@@ -668,7 +675,7 @@ def review_and_revise(lesson, evidence, model_reply, progress=None, earlier=(), 
                                       f"correctly; answer it, with a worked example where it is a method: {u[:300]}" for u in unanswered[:3]]
                 last_review = json.dumps(verdict)
             # Arithmetic is checked in code (mathcheck.py), since a reviewing model can pass a wrong sum.
-            issues = contamination_issues(lesson) + formula_issues(lesson) + teaching_structure_issues(lesson) + draft_text_issues(lesson) + grade_label_issues(lesson) + practice_issues(lesson) + repeat_issues(lesson, earlier) + mathcheck.issues(lesson)
+            issues = contamination_issues(lesson) + formula_issues(lesson) + teaching_structure_issues(lesson) + draft_text_issues(lesson) + grade_label_issues(lesson) + practice_issues(lesson) + repeat_issues(lesson, earlier, questions) + mathcheck.issues(lesson)
             # Depth is asked for once, so a short but sound lesson is never flagged for its length.
             if attempt == 0:
                 issues += teaching_depth_issues(lesson)

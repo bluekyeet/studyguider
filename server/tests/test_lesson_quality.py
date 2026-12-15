@@ -283,6 +283,15 @@ def test_outputs_match_code_and_your_turns_do_not_copy_examples():
     day2 = "### Worked Example 1\nSolve $x^2 + 9x + 20 = 0$.\n### Your Turn 1\nSolve $5x + 7 = 22$.\n"
     assert any("Worked Example 1 ($x^2+9x+20=0$, like $x^2+7x+10=0$)" in i for i in repeat_issues(day2, [day1]))
     assert not repeat_issues(day2.replace("5x + 7", "5x - 7"), [day1])
+    # An ask about the newest lesson's Your Turn may bring its case back, one case for each ask.
+    day3 = "### Your Turn 1\nSolve $x^2 + 7x + 10 = 0$.\n### Your Turn 2\nSolve $3x + 4 = 19$.\n"
+    assert repeat_issues(day2, [day3, day1])
+    assert not repeat_issues(day2, [day3, day1], ["How do I factorise when c is not 10?"])
+    assert repeat_issues(day2, [day1, day3], ["How do I factorise when c is not 10?"])
+    both = day2 + "### Your Turn 2\nSolve $x^2 + 5x + 6 = 0$.\n### Your Turn 3\nSolve $2x + 1 = 9$.\n"
+    assert repeat_issues(both, [day3], ["How do I factorise when c is not 10?"])
+    assert not repeat_issues(both, [day3], ["How do I factorise?", "Why subtract 4 first?"])
+    assert not repeat_issues(day2, [], ["How do I factorise?"])
     # A given measurement is data, not a case, and a unit is not a variable.
     masses = ("### Worked Example 1\nA cart of mass $m = 2.45\\,\\text{kg}$ moves.\n"
               "### Your Turn 1\nA bob of mass $12.5\\,\\text{kg}$ swings.\n")
