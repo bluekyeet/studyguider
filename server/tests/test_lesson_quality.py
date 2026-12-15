@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from lesson_quality import review_and_revise, collapse_citations, contamination_issues, copied_example_issues, draft_text_issues, formula_issues, grade_label_issues, strip_grade_tags, strip_contamination, teaching_depth_issues, teaching_structure_issues
+from lesson_quality import review_and_revise, collapse_citations, contamination_issues, practice_issues, draft_text_issues, formula_issues, grade_label_issues, strip_grade_tags, strip_contamination, teaching_depth_issues, teaching_structure_issues
 
 
 def practice_sections(count=3):
@@ -36,6 +36,13 @@ def test_practice_page_structure(count):
 ])
 def test_malformed_practice_page_structure(text):
     assert teaching_structure_issues(text)
+
+
+def test_worked_example_headed_as_a_your_turn_is_moved_up():
+    text = practice_sections().replace("### Your Turn 1\n", "### Your Turn 1 Worked Example\nSolve it.\n### Your Turn 1\n")
+    assert teaching_structure_issues(text) == [
+        "Rename '### Your Turn 1 Worked Example' and every heading like it to '### Worked Example N: <skill>' and move them up "
+        "with the other worked examples, before Common mistakes; a heading starting 'Your Turn' is a practice page."]
 
 
 def test_structural_check_does_not_claim_semantic_validation():
@@ -167,10 +174,10 @@ def test_outputs_match_code_and_your_turns_do_not_copy_examples():
     full = (HEI_MAHI + "## Explanation\n" + "word " * 1000 + "\n### Worked Example 1\nSolve $2x^2 - 7x + 3 = 0$ using $v = u + at$.\n"
             "### Worked Example 2\nSolve $x + 4 = 9$.\n" + practice_sections(3))
     assert not teaching_depth_issues(full)
-    assert not copied_example_issues(full)
-    assert not copied_example_issues(full.replace("Explain what frequency", "Use $v = u + at$ to explain what frequency"))
+    assert not practice_issues(full)
+    assert not practice_issues(full.replace("Explain what frequency", "Use $v = u + at$ to explain what frequency"))
     copied = full.replace("### Your Turn 2\n", "### Your Turn 2\nSolve $2x^2 - 7x + 3 = 0$.\n")
-    assert any("$2x^2 - 7x + 3 = 0$" in issue for issue in copied_example_issues(copied))
+    assert any("$2x^2 - 7x + 3 = 0$" in issue for issue in practice_issues(copied))
     assumed = full.replace("## Explanation\n", "## Explanation\nThis lesson assumes you already know loops.\n")
     assert any("builds on" in issue for issue in teaching_depth_issues(assumed))
     headings = "This lesson builds on Sections: Worked Example 1: Loops, recapped below.\n" + full
@@ -181,8 +188,8 @@ def test_outputs_match_code_and_your_turns_do_not_copy_examples():
     printed = silent.replace("// runs", 'std::cout << "run " << i;')
     assert not any("exactly what the code" in issue for issue in teaching_depth_issues(printed))
     mixed = printed.replace("### Worked Example 2", "```java\nassert x > 0;\n```\n### Worked Example 2")
-    assert any("mix cpp, java" in issue for issue in teaching_depth_issues(mixed))
-    assert not any("mix" in issue for issue in teaching_depth_issues(printed.replace("```cpp", "```c++")))
+    assert any("mix cpp, java" in issue for issue in practice_issues(mixed))
+    assert not any("mix" in issue for issue in practice_issues(printed.replace("```cpp", "```c++")))
 
 
 def test_grade_labels_are_stripped_or_flagged_after_the_learning_goal():

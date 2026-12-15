@@ -137,6 +137,12 @@ def teaching_structure_issues(text):
             current["body"].append(line)
 
     issues = []
+    # Round 15 headed its twin examples '### Your Turn 1 Worked Example', which the app shows as practice pages.
+    named = [s["heading"] for s in sections if re.search(r"(?i)example|transition", s["heading"])]
+    if named:
+        issues.append(f"Rename '{named[0]}' and every heading like it to '### Worked Example N: <skill>' and move them up "
+                      "with the other worked examples, before Common mistakes; a heading starting 'Your Turn' is a practice page.")
+        sections = [s for s in sections if s["heading"] not in named]
     if not 3 <= len(sections) <= 5:
         issues.append("Include 3–5 Your Turn sections, each under its own level-three heading.")
     for number, section in enumerate(sections, 1):
@@ -225,12 +231,6 @@ def teaching_depth_issues(text):
     if re.search(r"(?i)builds on", opening) and re.search(r"(?i)\bsections?\b|worked example|your turn", opening):
         issues.append("Say what the lesson builds on as skills in plain words (such as 'writing a loop and printing values'), "
                       "not as section or worked example names.")
-    # Round 14's raters found C, C++ and Java in one short lesson too much for a beginner.
-    languages = {{"c++": "cpp", "js": "javascript"}.get(name, name) for name in
-                 re.findall(r"(?im)^\s*```\s*(c|c\+\+|cpp|java|python|javascript|js|csharp)\s*$", text)}
-    if len(languages) > 1:
-        issues.append(f"The programs mix {', '.join(sorted(languages))}; write every program in one of them (asserts and unit "
-                      "tests exist in each) so a beginner learns one set of syntax.")
     yours = re.findall(r"(?ims)^#{1,3} your\s+turn[^\n]*$(.*?)(?=^#{1,3} |\Z)", text)[:-1]
     # Round 12's programming Your Turns only asked for explanations, so nobody traced or fixed any code.
     if re.search(r"(?im)^\s*```\s*(?:c|c\+\+|cpp|java|python|javascript|js|csharp)\s*$", teaching) and yours \
@@ -240,8 +240,8 @@ def teaching_depth_issues(text):
     return issues
 
 
-def copied_example_issues(text):
-    """A Your Turn that repeats a worked example's equation, checked on every attempt."""
+def practice_issues(text):
+    """Your Turns that copy a worked example and programs in several languages, checked on every attempt."""
     teaching = re.split(r"(?im)^#{1,3} your\s+turn\b", text, maxsplit=1)[0]
     yours = re.findall(r"(?ims)^#{1,3} your\s+turn[^\n]*$(.*?)(?=^#{1,3} |\Z)", text)[:-1]
     # Round 12's Your Turn 4 was Worked Example 7's equation, so learners copied instead of practising; round 14's
@@ -251,7 +251,15 @@ def copied_example_issues(text):
     shown = {re.sub(r"\s+", "", f) for f in re.findall(r"\$([^$]{6,})\$", examples_text)
              if "=" in f and len(re.findall(r"(?<![_^\d.])\d+", f)) >= 2}
     copied = next((f for body in yours for f in re.findall(r"\$([^$]{6,})\$", body) if re.sub(r"\s+", "", f) in shown), None)
-    return [f"A Your Turn repeats a worked example's ${copied}$; practise the same method on different values."] if copied else []
+    issues = [f"A Your Turn repeats a worked example's ${copied}$; practise the same method on different values."] if copied else []
+    # Round 14's raters found C, C++ and Java in one short lesson too much for a beginner, and round 15's rewrite kept
+    # Python and Java after one request.
+    languages = {{"c++": "cpp", "js": "javascript"}.get(name, name) for name in
+                 re.findall(r"(?im)^\s*```\s*(c|c\+\+|cpp|java|python|javascript|js|csharp)\s*$", text)}
+    if len(languages) > 1:
+        issues.append(f"The programs mix {', '.join(sorted(languages))}; write every program in one of them (asserts and unit "
+                      "tests exist in each) so a beginner learns one set of syntax.")
+    return issues
 
 
 def formula_issues(text):
@@ -340,7 +348,7 @@ def review_and_revise(lesson, evidence, model_reply, progress=None):
                 verdict["issues"] += [f"A beginner would get stuck here; explain it in the lesson: {b[:300]}" for b in blockers[:5]]
                 last_review = json.dumps(verdict)
             # Arithmetic is checked in code (mathcheck.py), since a reviewing model can pass a wrong sum.
-            issues = contamination_issues(lesson) + formula_issues(lesson) + teaching_structure_issues(lesson) + draft_text_issues(lesson) + grade_label_issues(lesson) + copied_example_issues(lesson) + mathcheck.issues(lesson)
+            issues = contamination_issues(lesson) + formula_issues(lesson) + teaching_structure_issues(lesson) + draft_text_issues(lesson) + grade_label_issues(lesson) + practice_issues(lesson) + mathcheck.issues(lesson)
             # Depth is asked for once, so a short but sound lesson is never flagged for its length.
             if attempt == 0:
                 issues += teaching_depth_issues(lesson)
