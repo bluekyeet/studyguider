@@ -33,6 +33,7 @@ def test_the_wrong_sum_the_lesson_reviewer_let_through_is_caught():
     r"$3x + 4 - 4 = 15$, which simplifies to $3x = 15$",          # algebra: the 4 - 4 belongs to 3x + 4 - 4
     r"Solve $x^2 - 9 = 0$ and $2x^{2} + 3 = 11$",
     r"From $x = 0$ to $1$: $-1 - 0 = -1$, and $-1 - (-3) = -1 + 3 = 2$",   # a leading minus is the number's sign
+    "$$4 \\times 3x = 12x$$\n$$4 \\times 2 = 8$$",                 # the x ending one line is not a times before the next
 ])
 def test_correct_working_and_things_that_are_not_sums_pass(text):
     assert arithmetic_problems(text) == []

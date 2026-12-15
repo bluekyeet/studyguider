@@ -75,7 +75,8 @@ def plain(text):
     text = text.replace("×", "*").replace("·", "*").replace("÷", "/").replace("−", "-").replace("–", "-")
     text = re.sub(r"([\d)])([⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+)", lambda m: m.group(1) + "^(" + m.group(2).translate(_SUPERSCRIPT) + ")", text)
     text = _THOUSANDS.sub(lambda m: m.group(0).replace(",", ""), text)
-    text = re.sub(r"(?<=\d)\s*x\s*(?=\d)", " * ", text)        # "3 x 4" written for 3 times 4
+    # "3 x 4" written for 3 times 4, within one line: "12x$$" then "$$4 \times 2 = 8$$" is not 12 * 4 * 2 = 8.
+    text = re.sub(r"(?<=\d)[ \t]*x[ \t]*(?=\d)", " * ", text)
     return text
 
 
