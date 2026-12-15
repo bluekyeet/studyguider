@@ -511,6 +511,14 @@ def test_a_standards_own_document_is_not_taught_page_by_page():
     assert not is_standard_document(None)
 
 
+def test_a_page_listing_what_a_word_means_is_not_taught():
+    from app import is_disambiguation_page
+    assert is_disambiguation_page("# Graph\n\nSource: https://en.wikipedia.org/wiki/Graph\n\nGraph may refer to:\n\n"
+                                  "== Mathematics ==\nGraph (discrete mathematics), a structure made of vertices and edges")
+    assert not is_disambiguation_page("# Graphs\n\nThe gradient may refer to the steepness of a line, and here it does.")
+    assert not is_disambiguation_page(None)
+
+
 def test_one_copy_of_a_file_uploaded_several_times_is_taught(monkeypatch):
     import app
     # Three versions of the same notes; the learner was last taught from copy b, up to its passage 2.

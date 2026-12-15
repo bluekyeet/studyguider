@@ -431,6 +431,8 @@ def test_second_thoughts_left_in_the_text_are_flagged(text, flagged):
     ("x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}", True),
     ("m=\\frac{y_2-y_1}{x_2-x_1}", True),
     ("s = ut + \\frac{1}{2}at^2", True),
+    ("I = \\frac{2}{5}mr^2", True),
+    ("K = \\frac{1}{2}mv^2 = \\frac{1}{2} \\times 4 \\times 9", False),
     ("v = u + at = 0 + 3 \\times 4", False),
     ("3x^2 + 5x - 2 = 0", False),
     ("y = 15x + 60", False),

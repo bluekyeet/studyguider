@@ -1076,6 +1076,11 @@ def is_standard_document(first_page):
                 and re.search(r"\b(?:Achievement|Unit) Standard\b", first_page) and re.search(r"\bCredits\b", first_page))
 
 
+def is_disambiguation_page(first_page):
+    """True for a saved web page that only lists what a word can mean ("Graph may refer to: ..."), which teaches nothing."""
+    return bool(re.search(r"(?im)^[^\n]{1,80}\bmay (?:also )?refer to:?\s*$", (first_page or "")[:1000]))
+
+
 def next_teaching_sources(topic_id: int, limit: int = 5):
     """The next passages of a topic's teaching material (not exam papers or marking schedules), in the order the
     learner would read them: files by name, then page, then position on the page. Carries on after the furthest
@@ -1093,9 +1098,13 @@ def next_teaching_sources(topic_id: int, limit: int = 5):
             WHERE c.topic_id = %s AND r.status = 'extracted' AND r.category = 'exam_answers'""", (topic_id,)).fetchall()
         # A standard's own document says what is assessed, not how to do it: round 20's graphs course spent two days on
         # AS91028's criteria and its te reo Māori pages before reaching the study notes. Kept only when nothing else is.
-        standards = {row[0] for row in db.execute("""SELECT DISTINCT ON (resource_id) resource_id, content FROM resource_chunks
-            WHERE topic_id = %s ORDER BY resource_id, page, ordinal""", (topic_id,)).fetchall() if is_standard_document(row[1])}
+        openings = db.execute("""SELECT DISTINCT ON (resource_id) resource_id, content FROM resource_chunks
+            WHERE topic_id = %s ORDER BY resource_id, page, ordinal""", (topic_id,)).fetchall()
+        standards = {row[0] for row in openings if is_standard_document(row[1])}
         material = [row for row in material if row[1] not in standards] or material
+        # Round 20's graphs course reached a saved Wikipedia page listing what "graph" can mean, and day 4 taught graph theory.
+        listings = {row[0] for row in openings if is_disambiguation_page(row[1])}
+        material = [row for row in material if row[1] not in listings]
         # Lessons written before in-order teaching carry no ordinal, so they do not move the starting point. A flagged
         # lesson the learner finished was taught all the same; round 20's day 4 taught day 3's passages again.
         taught_rows = db.execute("""SELECT s->>'resource_id', (s->>'page')::int, (s->>'ordinal')::int

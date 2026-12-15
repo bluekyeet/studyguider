@@ -338,6 +338,8 @@ def _general_formula(f):
     """Whether some maths is a general formula, such as $x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$ or
     $m = \\frac{y_2 - y_1}{x_2 - x_1}$, rather than a problem: three letters or more, and every number a power, a
     subscript, 1 or 2, or a letter's coefficient. Round 20 sent lessons back for reusing these as if they were cases."""
+    # A fraction is a coefficient too: round 20's mechanics was sent back for reusing $I = \frac{2}{5}mr^2$.
+    f = re.sub(r"\\[dt]?frac\{\d+\}\{\d+\}(?=\s*[A-Za-z\\(])", "", f)
     letters = set(re.findall(r"[A-Za-z]", re.sub(r"\\text\{[^}]*\}|\\[A-Za-z]+", "", f)))
     loose = [n for n in re.findall(r"(?<![_^\d.])\d+(?![\d.]*[A-Za-z])", re.sub(r"\\[A-Za-z]+", " ", f)) if int(n) > 2]
     return len(letters) >= 3 and not loose
