@@ -112,7 +112,10 @@ _DRAFT_TEXT = re.compile(r"(?i)\bwait,? (?:let(?:'|’)?s|let us|let me|that(?:'
                          # let us expand carefully"; an earlier one had "(Note: If the numerator was ...)".
                          r"\(note:\s*(?:alternatively\b|if the (?:numerator|denominator|equation|question|table) (?:was|were)\b)|"
                          r"\bstandard (?:ncea|evidence) form\b|\b(?:let(?:'|’)?s|let us) (?:expand|calculate|redo) (?:this |it )?carefully\b|"
-    r"\b(?:let(?:'|’)?s|let us) also examine the general\b|\b(?:using|with) (?:the )?standard exam values\b|\bthough both (?:roots|solutions|values) are valid\b")
+    r"\b(?:let(?:'|’)?s|let us) also examine the general\b|\b(?:using|with) (?:the )?standard exam values\b|\bthough both (?:roots|solutions|values) are valid\b|"
+    # Round 20's day 4 mechanics changed its flywheel twice in one problem: "..., or let us examine a flywheel spinning
+    # backwards ... To keep it straightforward and distinct from prior lessons, consider ...".
+    r"\bor (?:let(?:'|’)?s|let us) (?:examine|consider|look at)\b|\bdistinct from (?:the )?(?:prior|previous|earlier) (?:lessons?|examples?)\b")
 
 
 _GRADE = r"(?:Not Achieved|Achieved|Merit|Excellence)"

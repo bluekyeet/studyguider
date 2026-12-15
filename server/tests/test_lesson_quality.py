@@ -429,6 +429,9 @@ def test_citations_wrapped_in_round_brackets_are_unwrapped():
     ("*(Note: It is completely fine if you do not know the answers yet!)*", False),
     ("we reject $x = -\\sqrt{6}$ (though both roots are valid algebraically). Let us also examine the general approach.", True),
     ("$\\omega = 31.57$ (or using standard exam values, $\\omega = 31.2$).", True),
+    ("starts at $10.0$, or let us examine a flywheel spinning backwards. To keep it straightforward and distinct from "
+     "prior lessons, consider $\\omega_i = -40.0$.", True),
+    ("Let us examine a flywheel spinning backwards.", False),
 ])
 def test_second_thoughts_left_in_the_text_are_flagged(text, flagged):
     assert bool(draft_text_issues(text)) is flagged
