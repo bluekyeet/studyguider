@@ -195,6 +195,12 @@ def test_outputs_match_code_and_your_turns_do_not_copy_examples():
     energy = full.replace("Solve $x + 4 = 9$.", "Make $v$ the subject of $E = \\frac{1}{2}mv^2$.").replace(
         "### Your Turn 2\n", "### Your Turn 2\nMake $m$ the subject of $E = \\frac{1}{2}mv^2$.\n")
     assert not practice_issues(energy)
+    # Short maths such as money, $\$90$, still pairs its dollars up rightly; a list of values is not a problem.
+    money = full.replace("Solve $x + 4 = 9$.", "Club A charges $\\$90$ plus $\\$15$ a week ($y = 15x + 90$).").replace(
+        "### Your Turn 2\n", "### Your Turn 2\nClub A charges $\\$90$ plus $\\$15$ a week ($y = 15x + 90$).\n")
+    assert any("Your Turn 2 repeats a worked example's $y = 15x + 90$" in issue for issue in practice_issues(money))
+    listed = full.replace("Solve $x + 4 = 9$.", "Use $t = 0, 1, 2, 3$.").replace("### Your Turn 2\n", "### Your Turn 2\nUse $t = 0, 1, 2, 3$.\n")
+    assert not practice_issues(listed)
     inside = full.replace("### Your Turn 2\n", "### Your Turn 2\n**Worked Example for Your Turn 2:**\nSolve $x + 1 = 2$.\n")
     assert any("Your Turn 2 contains a worked example" in issue for issue in practice_issues(inside))
     # A problem an earlier lesson worked or set is sent back; a general formula is meant to be reused.

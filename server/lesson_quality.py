@@ -271,6 +271,8 @@ def teaching_depth_issues(text):
 
 def practice_issues(text):
     """A Your Turn that copies a worked example, checked on every attempt."""
+    # Round 20's graphs Your Turn 3 copied a worked example word for word, but its money, $\$90$, paired the dollars wrongly.
+    text = text.replace("\\$", "")
     teaching = re.split(r"(?im)^#{1,3} your\s+turn\b", text, maxsplit=1)[0]
     yours = re.findall(r"(?ims)^#{1,3} your\s+turn[^\n]*$(.*?)(?=^#{1,3} |\Z)", text)[:-1]
     # Round 12's Your Turn 4 was Worked Example 7's equation, so learners copied instead of practising; round 14's
@@ -279,9 +281,11 @@ def practice_issues(text):
     # Only equations with numbers in them: a general formula such as $v = u + at$ is meant to be reused.
     # Round 19 rearranged $E = \frac{1}{2}mv^2$ for v and set it for m: its only numbers, 1 and 2, make it a formula.
     numbers = lambda f: [int(n) for n in re.findall(r"(?<![_^\d.])\d+", f)]
-    shown = {re.sub(r"\s+", "", f) for f in re.findall(r"\$([^$]{6,})\$", examples_text)
-             if "=" in f and len(numbers(f)) >= 2 and max(numbers(f)) > 2}
-    copied = next(((n, f) for n, body in enumerate(yours, 1) for f in re.findall(r"\$([^$]{6,})\$", body)
+    # Every piece of maths is paired up, short ones too: skipping $120$ paired its closing dollar with the next one.
+    maths = lambda t: [f for pair in re.findall(r"\$\$(.+?)\$\$|\$([^$]+)\$", t, re.S) for f in pair if len(f) >= 6]
+    shown = {re.sub(r"\s+", "", f) for f in maths(examples_text)
+             if "=" in f and "," not in f and len(numbers(f)) >= 2 and max(numbers(f)) > 2}
+    copied = next(((n, f) for n, body in enumerate(yours, 1) for f in maths(body)
                    if re.sub(r"\s+", "", f) in shown), None)
     # Round 19's reviser left a copy in place through three attempts when the issue did not say which Your Turn it was.
     issues = [f"Your Turn {copied[0]} repeats a worked example's ${copied[1]}$; practise the same method on a different "
@@ -336,7 +340,7 @@ def _hei_mahi_questions(text):
 def lesson_problems(text):
     """The maths with at least two numbers in a lesson's worked examples and Your Turns, without spaces: its problems."""
     # Round 19's Hei Mahi asked earlier days' problems word for word, so it is checked too.
-    parts = re.findall(r"(?ims)^#{2,4} +(?:worked example|your\s+turn|hei mahi)[^\n]*$(.*?)(?=^#{1,4} |\Z)", text)
+    parts = re.findall(r"(?ims)^#{2,4} +(?:worked example|your\s+turn|hei mahi)[^\n]*$(.*?)(?=^#{1,4} |\Z)", text.replace("\\$", ""))
     # Line by line, so one stray dollar sign cannot pair the rest of the lesson up wrongly. Steps such as $x + 2 = 0$
     # or $2 \times 5 = 10$ come up in any lesson, and so do formulae such as $E = \frac{1}{2}mv^2$ and lists of
     # values such as $t = 0, 1, 2, 3$, so only maths with a variable, some length and a number above 2 counts.
@@ -390,7 +394,7 @@ def _cases(text):
     """Each worked example's and Your Turn's first maths with a number and a variable, with its numbers taken out: the
     kind of problem it is, as (heading, shape, maths)."""
     cases = []
-    for heading, body in re.findall(r"(?ims)^#{2,4} +((?:worked example|your\s+turn)[^\n]*)$(.*?)(?=^#{1,4} |\Z)", text):
+    for heading, body in re.findall(r"(?ims)^#{2,4} +((?:worked example|your\s+turn)[^\n]*)$(.*?)(?=^#{1,4} |\Z)", text.replace("\\$", "")):
         maths = [re.sub(r"\s+", "", f) for line in body.splitlines() for f in re.findall(r"\$([^$]+)\$", line)]
         maths = [f for f in maths if len(f) >= 5 and re.search(r"\d", f) and re.search(r"[a-z]", re.sub(r"\\[a-z]+", "", f), re.I)]
         if maths:
