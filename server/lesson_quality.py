@@ -274,7 +274,7 @@ def practice_issues(text):
     return [f"A Your Turn repeats a worked example's ${copied}$; practise the same method on different values."] if copied else []
 
 
-def _problems(text):
+def lesson_problems(text):
     """The maths with at least two numbers in a lesson's worked examples and Your Turns, without spaces: its problems."""
     parts = re.findall(r"(?ims)^#{2,4} +(?:worked example|your\s+turn)[^\n]*$(.*?)(?=^#{1,4} |\Z)", text)
     # Line by line, so one stray dollar sign cannot pair the rest of the lesson up wrongly. Steps such as $x + 2 = 0$
@@ -290,10 +290,12 @@ def repeat_issues(text, earlier=()):
     """A problem an earlier lesson already worked or set, so the learner meets the same numbers again."""
     # Round 19's day 3 and day 4 algebra lessons worked $x^2 + 7x + 10 = 0$ and $\frac{15x^6}{10x^9}$, the day 2
     # Your Turns the learner had already answered, so the later days taught nothing new.
-    seen = set().union(*(_problems(lesson) for lesson in earlier)) if earlier else set()
-    repeated = sorted(_problems(text) & seen)
-    return [f"${p}$ was already worked or set in an earlier lesson; use a fresh problem the learner has not met."
-            for p in repeated[:3]]
+    seen = set().union(*(lesson_problems(lesson) for lesson in earlier)) if earlier else set()
+    # Round 19's reviser kept day 4's repeat through three attempts, so the issue names the section it sits in.
+    sections = re.findall(r"(?ms)^#{2,4} +([^\n]*)$(.*?)(?=^#{1,4} |\Z)", text)
+    where = lambda p: next((f" in {h.strip()}" for h, body in sections if p in lesson_problems(f"### Your Turn\n{body}")), "")
+    return [f"${p}${where(p)} was already worked or set in an earlier lesson; replace it with a fresh problem the learner "
+            f"has not met, with different numbers." for p in sorted(lesson_problems(text) & seen)[:3]]
 
 
 def formula_issues(text):

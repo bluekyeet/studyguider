@@ -206,19 +206,24 @@ def test_course_lessons_teach_the_material_in_order():
     assert "already been taught in earlier lessons" in calls[0][0]["content"]
 
 
-def test_a_later_lesson_moves_on_from_what_the_learner_was_taught():
+def test_a_later_lesson_moves_on_from_what_the_learner_was_taught(monkeypatch):
+    import lesson_quality
+    monkeypatch.setattr(lesson_quality, "formula_issues", lambda text: [])  # KaTeX needs node, which a test run may lack
     calls = []
 
     def reply(model, messages, task="general"):
         calls.append(messages)
-        return SYNTHETIC_LESSON if model == "education" else json.dumps({"pass": True, "issues": []})
+        worked = SYNTHETIC_LESSON.replace("0.4 cycles per second.", "0.4 cycles per second, and $f = 10 \\div 5 = 2$.")
+        return worked if model == "education" else json.dumps({"pass": True, "issues": []})
 
     client, db, _ = setup(reply)
     client.post("/topics/1/lessons", json={"query": "first"})
     assert "do not teach their ideas again" not in calls[0][0]["content"]
+    assert json.loads(calls[0][1]["content"])["problems_already_used"] == []
     calls.clear()
     client.post("/topics/1/lessons", json={"query": "second"})
     assert "do not teach their ideas again" in calls[0][0]["content"]
+    assert json.loads(calls[0][1]["content"])["problems_already_used"] == ["f=10\\div5=2"]
 
 
 def test_generation_snapshot_and_history():

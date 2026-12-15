@@ -180,7 +180,7 @@ def test_outputs_match_code_and_your_turns_do_not_copy_examples():
     assert any("$2x^2 - 7x + 3 = 0$" in issue for issue in practice_issues(copied))
     # A problem an earlier lesson worked or set is sent back; a general formula is meant to be reused.
     yesterday = "### Your Turn 3\nSolve $2x^2 - 7x + 3 = 0$ and use $v = u + at$.\n"
-    assert any("$2x^2-7x+3=0$" in issue for issue in repeat_issues(full, [yesterday]))
+    assert any("$2x^2-7x+3=0$ in Worked Example 1 was" in issue for issue in repeat_issues(full, [yesterday]))
     assert not repeat_issues(full, ["### Worked Example 1\nSolve $x^2 + 9x + 20 = 0$ using $v = u + at$.\n"])
     assert not repeat_issues(full)
     assumed = full.replace("## Explanation\n", "## Explanation\nThis lesson assumes you already know loops.\n")

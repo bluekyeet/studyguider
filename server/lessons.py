@@ -546,13 +546,16 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
                        "Where the sources cover something an earlier lesson already taught, go beyond it with harder cases, "
                        "new contexts and assessment-style application, and with what learner_answers show the learner got "
                        "wrong or found hard or said they did not understand, so each lesson moves the learner forward. Never "
-                       "reuse a problem from previous_lesson or learner_answers; give fresh numbers and situations.")
+                       "reuse a problem from previous_lesson or learner_answers, or any in problems_already_used; give "
+                       "fresh numbers and situations.")
+        from lesson_quality import lesson_problems
+        used = sorted(set().union(*(lesson_problems(r[0]) for r in shown))) if shown and not from_beginning else []
         report("writing", "Writing the lesson")
         lesson = model_reply("education", [
             {"role": "system", "content": system},
             {"role": "user", "content": json.dumps({"query": query, "evidence": evidence,
                  "review_focus": review_focus, "completed_lessons": [r[0] for r in completed],
-                 "previous_lesson": lesson_recap(previous[0]) if previous else None,
+                 "previous_lesson": lesson_recap(previous[0]) if previous else None, "problems_already_used": used[:40],
                  "learner_strengths": [{"concept": r[0], "correct_answers": r[1]} for r in strengths],
                 "learner_answers": [{"question": r[0][:2000], "answer": r[1][:4000], "feedback": r[2][:4000]} for r in answers], "teaching_style": style,
                 "learning_topic": {"goal": brief["goal"], "lessons_completed": done, "this_is_stage": stage, "phase": brief["phase"],
