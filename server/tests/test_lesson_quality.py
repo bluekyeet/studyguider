@@ -512,6 +512,19 @@ def test_the_rewrite_is_told_every_problem_earlier_lessons_used(monkeypatch):
                for issue in sent[0]["issues"])
 
 
+def test_the_reviewer_checks_a_heading_against_its_section(monkeypatch):
+    import lesson_quality
+    monkeypatch.setattr(lesson_quality, "formula_issues", lambda text: [])
+    prompts = []
+
+    def reply(model, messages, task):
+        prompts.append(messages[0]["content"])
+        return json.dumps({"pass": True, "issues": []})
+
+    review_and_revise(synthetic_lesson(), {}, reply)
+    assert "heading that names a function, method or case its section never uses" in prompts[0]
+
+
 def test_persistently_broken_formula_stays_flagged():
     broken = r"$\frac{8}{20$"
 
