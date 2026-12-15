@@ -90,6 +90,8 @@ def test_explain_paragraph_includes_focus_in_payload():
     assert "Only when explicitly marking" in captured[0][0]["content"]
     assert "do not introduce new named substances" in captured[0][0]["content"]
     assert "Never cite a source as support for details it does not contain" in captured[0][0]["content"]
+    # Round 20's tutor answered "What does core dumped mean?" with "the sources do not mention it" and nothing else.
+    assert "labelled as general knowledge" in captured[0][0]["content"]
 
 
 def test_explain_missing_lesson_returns_404():
