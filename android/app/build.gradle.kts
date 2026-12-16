@@ -14,6 +14,14 @@ android {
         manifestPlaceholders["appLabel"] = "StudyGuider"
     }
     buildFeatures { compose = true; buildConfig = true }
+    // CI signs with one kept key (the ANDROID_KEYSTORE secrets) so each APK installs over the last; a fresh runner's own
+    // debug key changed on every build. Local builds keep this machine's debug key.
+    System.getenv("ANDROID_KEYSTORE")?.takeIf { it.isNotBlank() }?.let { path ->
+        signingConfigs.getByName("debug") {
+            storeFile = file(path); storeType = "pkcs12"; keyAlias = "studyguider"
+            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD"); keyPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+        }
+    }
     buildTypes {
         // The test system's app (docs/test-system.md): installs beside the real one, talks plain HTTP to the test server on this PC
         // (scripts/test-system.sh apk passes -PtestServer=http://<this PC>:8100) and shows Report a problem.

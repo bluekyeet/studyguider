@@ -1,7 +1,8 @@
 name: Build Android APK
 # Builds the debug APK so the app can be installed without a local Android toolchain.
 # Run it from the Actions tab (Run workflow), or push a tag such as v0.2 to also attach the APK to a GitHub release.
-# The APK is signed with the shared debug key, so it is for your own devices, not for publishing in a store.
+# The APK is signed with one kept key (the ANDROID_KEYSTORE_* secrets), so each build installs over the last; it is for your
+# own devices, not for publishing in a store.
 on:
   workflow_dispatch:
   push:
@@ -33,8 +34,17 @@ jobs:
           accept-android-sdk-licenses: false
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Use the kept signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then echo "::warning::No ANDROID_KEYSTORE_BASE64 secret: this APK is signed with a one-off debug key."; exit 0; fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/studyguider.jks"
+          echo "ANDROID_KEYSTORE=$RUNNER_TEMP/studyguider.jks" >> "$GITHUB_ENV"
       - name: Build debug APK
         working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: bash ./gradlew --no-daemon assembleDebug
       - name: Name the APK
         id: apk
@@ -56,5 +66,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "Debug APK built from $GITHUB_SHA. Signed with the shared debug key; install on your own devices."
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "Debug APK built from $GITHUB_SHA. Signed with the kept StudyGuider key; install on your own devices."
           gh release upload "$GITHUB_REF_NAME" "${{ steps.apk.outputs.name }}" "${{ steps.apk.outputs.name }}.sha256" --clobber
