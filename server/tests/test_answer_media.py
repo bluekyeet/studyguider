@@ -401,3 +401,20 @@ def test_feedback_with_its_own_slip_is_asked_again_whatever_its_verdict():
     api = client(Images(), model_reply=lambda model, messages, task: asks.append(messages) or next(replies, "**Incorrect.** Here $-5 + 1 = -4$, so $c = -4$."))
     feedback = api.post("/lessons/1/check", json={"question": "Find c.", "answer": "c = -6"}).json()["feedback"]
     assert "-5 - 1 = -4 is false" in asks[1][-1]["content"] and "$-5 + 1 = -4$" in feedback
+
+
+def test_an_explanation_called_correct_is_checked_and_feedback_about_the_learner_is_asked_again():
+    # Round 27's graphs passed "Below 5 GB Company B is cheaper" for C = 5g + 10 against C = 2g + 25.
+    from answer_media import draft_feedback
+    asks = []
+    replies = iter(["**Correct.** Nothing is missing or wrong.",
+                    json.dumps({"false": [{"learner": "Below 5 GB Company B is cheaper", "correct": "Company A is: 5(1) + 10 < 2(1) + 25."}]}),
+                    "**Partly correct.** You wrote \"Below 5 GB Company B is cheaper\", but Company A is."])
+    api = client(Images(), model_reply=lambda model, messages, task: asks.append(messages) or next(replies, "**Partly correct.** A is cheaper."))
+    feedback = api.post("/lessons/1/check", json={"question": "Solve, then explain what the intersection point represents.",
+                                                  "answer": "g = 5. Below 5 GB Company B is cheaper."}).json()["feedback"]
+    assert "Below 5 GB Company B is cheaper" in asks[2][-1]["content"] and feedback.startswith("**Partly correct.**")
+    # Round 27's mechanics feedback was the marker's check of itself.
+    assert "Your feedback notes" in draft_feedback("**Correct.** Your feedback notes that the learner's steps match.")
+    assert "in the prompt" in draft_feedback("**Correct.** The reference to -210.25 in the prompt is the term.")
+    assert draft_feedback("**Correct.** Your steps match, and your direction is right.") == ""
