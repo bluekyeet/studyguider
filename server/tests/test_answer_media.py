@@ -259,6 +259,12 @@ def test_correct_feedback_with_false_arithmetic_of_its_own_is_asked_again():
                                                   "answer": "196 - 4(3)(5) = 196 - 60 = 136"}).json()["feedback"]
     assert len(asks) == 3 and "136 is false: it comes to 256" in asks[1][-1]["content"]
     assert feedback.startswith("**Partly correct.**")
+    # Round 25: an algebra slip has a message and no computed value, and formatting it failed with a 500.
+    asks = []
+    replies = iter(["**Correct.** Expanding gives $2(x+3) = 2x + 3$."])
+    api = client(Images(), model_reply=lambda model, messages, task: asks.append(messages) or next(replies, "**Partly correct.** Redo it."))
+    response = api.post("/lessons/1/check", json={"question": "Expand $2(x+3)$.", "answer": "2x + 6"})
+    assert response.status_code == 200 and any("they are not equal" in ask[-1]["content"] for ask in asks)
 
 
 def test_a_draft_left_in_is_asked_again_and_a_correct_over_a_named_fault_is_not_kept():

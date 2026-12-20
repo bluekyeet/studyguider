@@ -350,7 +350,9 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
                  "with partly correct or incorrect. If it is not, rewrite it with Nothing is missing or wrong."}],
                 "lesson-answer-check", image) or reply
         # Round 22's marker called "196 - 4(3)(5) = 136" for c = -5 correct, writing "196 + 60 = 136" in its own feedback.
-        slips = [f"{p['claim']} is false: it comes to {p['computed']:g}." for p in mathcheck.arithmetic_problems(reply)]
+        # Algebra and slope slips carry a message and no computed value.
+        slips = [p.get("message") or f"{p['claim']} is false: it comes to {p['computed']:g}."
+                 for p in mathcheck.arithmetic_problems(reply) if p.get("message") or p.get("computed") is not None]
         if called_correct(reply) and slips:
             reply = model_mark(model_reply, model_reply_vision, "education", messages + [
                 {"role": "assistant", "content": reply},
