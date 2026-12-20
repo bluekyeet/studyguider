@@ -196,6 +196,13 @@ def drop_your_turns(text, numbers):
     return renumber_sections(text)
 
 
+def _your_turn_bodies(text):
+    """(number, section text) for each numbered Your Turn."""
+    heads = [m.start() for m in re.finditer(r"(?m)^#{1,4} ", _mask_code(text))] + [len(text)]
+    return [(int(m[1]), text[start:end]) for start, end in zip(heads, heads[1:])
+            if (m := re.match(r"(?i)#{2,4}[ \t]+your\s+turn[ \t]+(\d+)\b", text[start:end]))]
+
+
 def grade_label_issues(text):
     """NCEA grade names outside the learning goal (the text before the Hei Mahi), outside code."""
     body = re.split(r"(?im)^#{1,3} +hei mahi\s*$", text, maxsplit=1)
@@ -580,7 +587,9 @@ def lesson_problems(text):
     # Line by line, so one stray dollar sign cannot pair the rest of the lesson up wrongly. Steps such as $x + 2 = 0$
     # or $2 \times 5 = 10$ come up in any lesson, and so do formulae such as $E = \frac{1}{2}mv^2$ and lists of
     # values such as $t = 0, 1, 2, 3$, so only maths with a variable, some length and a number above 2 counts.
-    maths = (re.sub(r"\s+", "", f) for line in "\n".join(parts).splitlines() for f in re.findall(r"\$([^$]+)\$", line))
+    # Round 27's day 2 set $(8x^6)^{-\frac{1}{3}}$ after day 1's $\left(8x^6\right)^{-\frac{1}{3}}$: the same problem.
+    maths = (re.sub(r"\s+|\\(?:left|right)(?![a-zA-Z])", "", f)
+             for line in "\n".join(parts).splitlines() for f in re.findall(r"\$([^$]+)\$", line))
     numbers = lambda f: [int(n) for n in re.findall(r"(?<![_^\d.])\d+", f)]
     # Round 20's day 4 algebra was sent back for "$x - 3 = 0 \implies x = 3$", a step any factorising lesson takes.
     step = lambda f: re.fullmatch(r"[a-z][+-]\d+=0(?:\\implies|\\Rightarrow|\\therefore)[a-z]=-?\d+", f)
@@ -742,8 +751,9 @@ def _final_repair(lesson, reviewer_pass, gaps, model_reply, earlier, questions):
         try:
             fixed = model_reply("education", [
                 {"role": "system", "content": "You are a tutor correcting arithmetic in a lesson for a New Zealand student. Fix ONLY "
-                 "the arithmetic errors listed, and any later value worked out from a wrong one; change no other word, "
-                 "heading, question or example. Return only the complete lesson."},
+                 "the arithmetic errors listed, and any later value worked out from a wrong one; when the error is in what a "
+                 "question gives the learner, such as a factorisation it starts them with, correct what it gives. Change no "
+                 "other word, heading, question or example. Return only the complete lesson."},
                 {"role": "user", "content": json.dumps({"lesson": lesson, "arithmetic_errors": errors}, ensure_ascii=False)},
             ], task="lesson-revise")
         except Exception:
@@ -788,13 +798,16 @@ def _final_repair(lesson, reviewer_pass, gaps, model_reply, earlier, questions):
     # a problem goes, then the last ones before the free-recall one until five are left.
     # Round 26's "$3x^2-10x+8=0$ in Your Turn 2 was already worked" did not begin with the Your Turn, so it stayed.
     repeated = sorted({int(m[1]) for issue in practice_issues(lesson) + repeat_issues(lesson, earlier, questions)
-                       if (m := re.match(r"(?:The program in |\$[^$]*\$ in )?Your Turn (\d+)\b", issue)) and int(m[1]) < turns})[:max(0, turns - 3)]
+                       if (m := re.match(r"(?:The program in |\$[^$]*\$ in )?Your Turn (\d+)\b", issue)) and int(m[1]) < turns}
+                      # Round 27's day 2 Your Turn 3 started the learner from a factorisation of the wrong cubic, and the
+                      # arithmetic fix left it; no learner can answer it, so it goes too.
+                      | {n for n, body in _your_turn_bodies(lesson) if n < turns and mathcheck.issues(body)})[:max(0, turns - 3)]
     kept = [n for n in range(1, turns) if n not in repeated]
     extra = kept[max(0, 4):] if len(kept) > 4 else []
     if repeated or extra:
         lesson = drop_your_turns(lesson, set(repeated) | set(extra))
         repairs.append(f"dropped Your Turn {', '.join(map(str, sorted(set(repeated) | set(extra))))}, which "
-                       + ("repeated a problem or " if repeated else "") + "went past five")
+                       + ("repeated a problem, had wrong maths or " if repeated else "") + "went past five")
     clean = reviewer_pass and not gaps and not checks(lesson) and not mathcheck.issues(lesson)
     return lesson, repairs, "passed" if clean else "flagged"
 

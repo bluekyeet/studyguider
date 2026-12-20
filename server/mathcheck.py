@@ -689,7 +689,7 @@ def factor_problems(text):
         says = re.search(r"(?i)factori[sz]|taking out|take out|factor out", line)
         if re.search(r"(?i)mistake|\bwrong|incorrect|\berror|instead of", line):
             says = None
-        named = False
+        named = here = False
         for match in re.finditer(r"\$\$?([^$]+)\$\$?", line):
             pieces = re.sub(r"\\[,;:! ]", " ", match.group(1)).split("=")
             tree = function_of_x(pieces[0]) if len(pieces) == 2 and pieces[1].strip() == "0" else None
@@ -705,7 +705,9 @@ def factor_problems(text):
                     if before is not None and after is not None and abs(before) > 1e-6:
                         ratios.append(after / before)
                 differs = len(ratios) >= 3 and max(ratios) - min(ratios) > 1e-6 * max(1.0, max(abs(r) for r in ratios))
-                if differs and (pending or named):
+                # Round 27's "the cubic $3x^3 - 5x^2 - 14x - 5 = 0$ given that one factorisation starts with
+                # $(3x - 1)(x^2 - 2x - 8) = 0$" named the equation before the word.
+                if differs and (pending or named or here):
                     problems.append({"claim": f"{pieces[0].strip()} = 0", "computed": None, "stated": None,
                                      "message": f"The working factorises ${last[1]} = 0$ as ${pieces[0].strip()} = 0$, but that "
                                                 f"is not the same expression: expanding it does not give back ${last[1]}$."})
@@ -714,6 +716,7 @@ def factor_problems(text):
             # "Factorise $x^2 + 5x + 6 = 0$ to get $(x + 2)(x + 3) = 0$": the first names it, the next factorises it.
             named = bool(says and match.start() > says.end() and not pending)
             last = (tree, pieces[0].strip())
+            here = True
         # The factorised form is on one of the next two lines.
         pending = 3 if says and last else max(pending - 1, 0)
     return problems

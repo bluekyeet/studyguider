@@ -102,6 +102,9 @@ def test_a_wrong_factorisation_is_found():
     text = "$$-x^2 + 6 = 0$$\nFactorise the expression by taking out $x^2$:\n$$x^2(6 - x^2) = 0$$"
     assert "not the same expression" in arithmetic_problems(text)[0]["message"]
     assert mathcheck.factor_problems(r"Factorise $x^2 + 5x + 6 = 0$ to get $(x + 1)(x + 6) = 0$.")
+    # Round 27's day 2 named the cubic before the word and the factorisation after it.
+    assert mathcheck.factor_problems(r"Find the roots of the cubic equation $3x^3 - 5x^2 - 14x - 5 = 0$ given that "
+                                     r"one factorisation starts with $(3x - 1)(x^2 - 2x - 8) = 0$.")
 
 
 @pytest.mark.parametrize("text", [
@@ -112,6 +115,7 @@ def test_a_wrong_factorisation_is_found():
     # The zero-product step after factorising is not a factorisation.
     "Factorise: $(x - 2)(x + 7) = 0$\nSo $x - 2 = 0$ or $x + 7 = 0$.",
     "$$x^2 + x - 12 = 0$$\nFactorise $x^2 + 5x + 6 = 0$:\n$$(x + 2)(x + 3) = 0$$",
+    r"Find the roots of $x^3 - 7x - 6 = 0$ given that one factorisation starts with $(x + 1)(x^2 - x - 6) = 0$.",
 ])
 def test_right_factorisations_pass(text):
     assert mathcheck.factor_problems(text) == []

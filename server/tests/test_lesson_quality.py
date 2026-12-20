@@ -778,7 +778,7 @@ def test_the_last_repair_drops_a_repeated_your_turn_and_any_past_five(monkeypatc
     fixed, repairs, _ = lesson_quality._final_repair(lesson, True, set(), None, (), ())
     assert [line for line in fixed.splitlines() if line.startswith("### Your Turn")] == [f"### Your Turn {i}" for i in range(1, 6)]
     assert fixed.count("Solve $2x^2 - 7x + 3 = 0$.") == 1 and "Question 6." not in fixed
-    assert "### Your Turn 5\nWithout looking back" in fixed and repairs == ["dropped Your Turn 2, 6, which repeated a problem or went past five"]
+    assert "### Your Turn 5\nWithout looking back" in fixed and repairs == ["dropped Your Turn 2, 6, which repeated a problem, had wrong maths or went past five"]
     # An earlier lesson's program goes too.
     program = "```c\n#include <stdio.h>\nint main(void) {\n    for (int i = 0; i < 3; i++) printf(\"%d\\n\", i);\n    return 0;\n}\n```\n"
     traced = lesson.replace("Question 3.", "Trace:\n" + program)
@@ -819,7 +819,7 @@ def test_the_last_repair_drops_a_your_turn_named_by_its_repeated_problem(monkeyp
               + "\n### Your Turn 5\nWithout looking back, write the key ideas of this lesson.\n## Summary\nDone.\n")
     lesson = lesson.replace("Question 2.", "Solve $3x^2 - 10x + 8 = 0$.")
     fixed, repairs, _ = lesson_quality._final_repair(lesson, True, set(), None, [earlier], ())
-    assert "10x + 8" not in fixed and repairs == ["dropped Your Turn 2, which repeated a problem or went past five"]
+    assert "10x + 8" not in fixed and repairs == ["dropped Your Turn 2, which repeated a problem, had wrong maths or went past five"]
 
 
 def test_the_last_repair_gives_a_repeated_worked_example_new_numbers(monkeypatch):
@@ -831,3 +831,23 @@ def test_the_last_repair_gives_a_repeated_worked_example_new_numbers(monkeypatch
     fresh = lesson.replace("3x^2 - 10x + 8 = 0", "5x^2 - 11x + 2 = 0")
     fixed, repairs, _ = lesson_quality._final_repair(lesson, True, set(), lambda *a, **k: fresh, [earlier], ())
     assert "5x^2 - 11x + 2 = 0" in fixed and repairs == ["gave new numbers to 1 repeated worked example(s)"]
+
+
+def test_a_problem_set_again_without_left_and_right_is_a_repeat():
+    # Round 27's day 2 set $(8x^6)^{-\frac{1}{3}}$ after day 1's $\left(8x^6\right)^{-\frac{1}{3}}$.
+    earlier = "### Your Turn 2\nSimplify $\\left(8x^6\\right)^{-\\frac{1}{3}}$.\n"
+    lesson = "### Your Turn 2\nEvaluate $(8x^6)^{-\\frac{1}{3}}$.\n"
+    assert repeat_issues(lesson, [earlier])
+
+
+def test_the_last_repair_drops_a_your_turn_that_gives_a_wrong_factorisation(monkeypatch):
+    # Round 27's day 2 Your Turn 3 gave $(2x + 1)(x^2 - 3x - 10)$ as the start of factorising $4x^3 - 12x^2 - 40x$.
+    import lesson_quality
+    monkeypatch.setattr(lesson_quality, "formula_issues", lambda text: [])
+    lesson = (HEI_MAHI + "## Explanation\nSolve.\n### Worked Example 1\nSolve $2x^2 - 7x + 3 = 0$.\n"
+              + "\n".join(f"### Your Turn {i}\nQuestion {i}." for i in range(1, 5))
+              + "\n### Your Turn 5\nWithout looking back, write the key ideas of this lesson.\n## Summary\nDone.\n")
+    lesson = lesson.replace("Question 3.", "Solve by fully factorising $4x^3 - 12x^2 - 40x = 0$ given that one "
+                                           "factorisation starts with $(2x + 1)(x^2 - 3x - 10) = 0$.")
+    fixed, repairs, _ = lesson_quality._final_repair(lesson, True, set(), lambda *a, **k: lesson, [], ())
+    assert "40x" not in fixed and "dropped Your Turn 3" in repairs[-1]
