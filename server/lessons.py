@@ -618,7 +618,11 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
                        # Round 22's learners asked about a negative c and the top of a loop and no later lesson taught
                        # either, while asks an earlier lesson had answered were taught again.
                        "general knowledge. Teach the newest lesson's questions first and name each one where you teach it; "
-                       "do not explain again a question an earlier lesson already answered.")
+                       "do not explain again a question an earlier lesson already answered. "
+                       # Round 26's algebra wrote "Let us answer the learner question about ..." and answered a square-root
+                       # question in an aside to its simultaneous equations.
+                       "Speak to the learner as you (\"You asked how ...\"), never of 'the learner question' or 'the "
+                       "student question', and answer each question in the section on its own skill.")
         from lesson_quality import lesson_problems, _cases
         used = sorted(set().union(*(lesson_problems(r[0]) for r in shown))) if shown and not from_beginning else []
         cases = list(dict.fromkeys(p for r in shown for _, _, p in _cases(r[0]))) if shown and not from_beginning else []

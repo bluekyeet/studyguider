@@ -792,3 +792,42 @@ def test_the_last_repair_drops_a_repeated_your_turn_and_any_past_five(monkeypatc
 def test_a_search_scaffold_word_before_a_worked_step_is_dropped():
     text = "Step 1\nSearch: $16 \div 1 = 16$, and $n^6 \div n^3 = n^3$.\n- **Search:** Numerator is $5y$.\n```python\nsearch: int = 1\n```\nSearch engines rank pages."
     assert strip_contamination(text) == "Step 1\n$16 \div 1 = 16$, and $n^6 \div n^3 = n^3$.\n- Numerator is $5y$.\n```python\nsearch: int = 1\n```\nSearch engines rank pages."
+
+
+def test_a_citation_id_in_maths_is_unwrapped():
+    # Round 26's algebra wrote "($ab07bf51-…$, p. 1)" and the app showed "($$, p. 1)".
+    a = "11111111-2222-3333-4444-555555555555"
+    assert collapse_citations(f"## One\nFirst (${a}$, p. 1). Then (${a}$, p. 1).") == f"## One\nFirst. Then ({a}, p. 1)."
+
+
+def test_prompt_words_about_the_learner_question_are_sent_back_or_dropped():
+    # Round 26's day 3 algebra: "Let us answer the learner question about ..." and an aside "(answering the student question ...)".
+    from lesson_quality import _tidy
+    assert draft_text_issues("Let us answer the learner question about how to keep track of negative signs.")
+    assert not draft_text_issues("You asked how to keep track of negative signs.")
+    tidied = _tidy("## One\nLet us solve these (answering the student question about whether a root needs $\pm$: yes):\n")
+    assert tidied == "## One\nLet us solve these:\n"
+
+
+def test_the_last_repair_drops_a_your_turn_named_by_its_repeated_problem(monkeypatch):
+    # Round 26's "$3x^2-10x+8=0$ in Your Turn 2 was already worked" did not begin with the Your Turn, so it stayed.
+    import lesson_quality
+    monkeypatch.setattr(lesson_quality, "formula_issues", lambda text: [])
+    earlier = "### Worked Example 1\nSolve $3x^2 - 10x + 8 = 0$.\n"
+    lesson = (HEI_MAHI + "## Explanation\nSolve.\n### Worked Example 1\nSolve $2x^2 - 7x + 3 = 0$.\n"
+              + "\n".join(f"### Your Turn {i}\nQuestion {i}." for i in range(1, 5))
+              + "\n### Your Turn 5\nWithout looking back, write the key ideas of this lesson.\n## Summary\nDone.\n")
+    lesson = lesson.replace("Question 2.", "Solve $3x^2 - 10x + 8 = 0$.")
+    fixed, repairs, _ = lesson_quality._final_repair(lesson, True, set(), None, [earlier], ())
+    assert "10x + 8" not in fixed and repairs == ["dropped Your Turn 2, which repeated a problem or went past five"]
+
+
+def test_the_last_repair_gives_a_repeated_worked_example_new_numbers(monkeypatch):
+    # Round 26's day 3 algebra shipped day 2's quadratic as a worked example.
+    import lesson_quality
+    monkeypatch.setattr(lesson_quality, "formula_issues", lambda text: [])
+    earlier = "### Your Turn 1\nSolve $3x^2 - 10x + 8 = 0$.\n"
+    lesson = (HEI_MAHI + "## Explanation\nSolve.\n### Worked Example 1\nSolve $3x^2 - 10x + 8 = 0$.\n" + practice_sections(3))
+    fresh = lesson.replace("3x^2 - 10x + 8 = 0", "5x^2 - 11x + 2 = 0")
+    fixed, repairs, _ = lesson_quality._final_repair(lesson, True, set(), lambda *a, **k: fresh, [earlier], ())
+    assert "5x^2 - 11x + 2 = 0" in fixed and repairs == ["gave new numbers to 1 repeated worked example(s)"]

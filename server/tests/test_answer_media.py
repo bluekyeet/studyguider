@@ -370,3 +370,34 @@ def test_round_25_marking_slips_are_asked_again_or_regraded():
         "/lessons/1/check", json={"question": "Find r.", "answer": "r = 7225 / 3.964 = 1822.9\nr = 1823"}).json()["feedback"]
     assert "rounding on the way is not one" in asks[-1][-1]["content"] and feedback.startswith("**Partly correct.** 3.964")
     assert "never incorrect" in asks[0][0]["content"] and "direction of every stated dependence" in asks[0][0]["content"]
+
+
+def test_a_recall_answer_called_correct_is_checked_against_the_lesson_and_leaked_notes_are_drafts():
+    # Round 26's marker passed "Assertions are on by default in Java", and another ended on "internal marker notes".
+    from answer_media import draft_feedback
+    assert "internal marker notes" in draft_feedback("**Correct.** (Note: The value in internal marker notes was for x.)")
+    asks = []
+    replies = iter(["**Correct.** Nothing is missing or wrong.",
+                    json.dumps({"false": [{"learner": "Assertions are on by default", "correct": "They need -ea."}]}),
+                    "**Partly correct.** You wrote \"Assertions are on by default\", but they need `-ea`."])
+    api = client(Images(), model_reply=lambda model, messages, task: asks.append(messages) or next(replies, "**Partly correct.** They need `-ea`."))
+    feedback = api.post("/lessons/1/check", json={"question": "Without looking back, write the key ideas of this lesson.",
+                                                  "answer": "TDD is red, green, refactor. Assertions are on by default."}).json()["feedback"]
+    assert len(asks) >= 3 and "Assertions are on by default" in asks[2][-1]["content"]
+    assert feedback.startswith("**Partly correct.**")
+    # A right recall answer stays Correct after one check.
+    asks = []
+    replies = iter(["**Correct.** Nothing is missing or wrong.", json.dumps({"false": []})])
+    api = client(Images(), model_reply=lambda model, messages, task: asks.append(messages) or next(replies))
+    feedback = api.post("/lessons/1/check", json={"question": "Without looking back, write the key ideas of this lesson.",
+                                                  "answer": "TDD is red, green, refactor."}).json()["feedback"]
+    assert len(asks) == 2 and feedback.startswith("**Correct.**")
+
+
+def test_feedback_with_its_own_slip_is_asked_again_whatever_its_verdict():
+    # Round 26's graphs feedback was rightly Incorrect but said "$-5 - 1$ evaluates to $-4$".
+    asks = []
+    replies = iter(["**Incorrect.** Here $-5 - 1$ evaluates to $-4$, so $c = -4$.", "**Incorrect.** Here $-5 + 1 = -4$, so $c = -4$."])
+    api = client(Images(), model_reply=lambda model, messages, task: asks.append(messages) or next(replies, "**Incorrect.** Here $-5 + 1 = -4$, so $c = -4$."))
+    feedback = api.post("/lessons/1/check", json={"question": "Find c.", "answer": "c = -6"}).json()["feedback"]
+    assert "-5 - 1 = -4 is false" in asks[1][-1]["content"] and "$-5 + 1 = -4$" in feedback

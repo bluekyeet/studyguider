@@ -180,7 +180,10 @@ def _scaled(computed, stated):
 def arithmetic_problems(text):
     """[{"claim", "computed", "stated"}] for each stated calculation in the text whose result is wrong."""
     problems = []
-    for line in plain(text or "").splitlines():
+    # Round 26's graphs feedback said "$-5 - 1$ evaluates to $-4$".
+    said = re.sub(r"\$([^$\n]+)\$\s+(?:evaluates to|comes to|equals|simplifies to|works out (?:to|as))\s+\$([^$\n]+)\$",
+                  r"$\1 = \2$", text or "")
+    for line in plain(said).splitlines():
         pieces = re.split(r"(=|≈)", line)
         for index in range(0, len(pieces) - 2, 2):
             left, sign, right = pieces[index], pieces[index + 1], pieces[index + 2]

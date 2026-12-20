@@ -393,3 +393,9 @@ def test_a_root_power_and_a_numbered_name_are_not_errors():
     # Round 26's "G m1 m2 = (6.67 x 10^-11)(1.50 x 10^9)": the 2 is part of the name m2.
     assert mathcheck.arithmetic_problems("G m1 m2 = (6.67 x 10^-11)(1.50 x 10^9) = 0.10005 N m^2.") == []
     assert mathcheck.arithmetic_problems("so 3 x 4 = 13") != []
+
+
+def test_a_sum_said_in_words_is_checked():
+    # Round 26's graphs feedback: "$-5 - 1$ evaluates to $-4$".
+    assert arithmetic_problems("Here, $-5 - 1$ evaluates to $-4$.")[0]["computed"] == -6
+    assert arithmetic_problems("Here, $-5 + 1$ comes to $-4$.") == []
