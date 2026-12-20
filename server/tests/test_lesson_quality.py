@@ -798,6 +798,8 @@ def test_a_citation_id_in_maths_is_unwrapped():
     # Round 26's algebra wrote "($ab07bf51-…$, p. 1)" and the app showed "($$, p. 1)".
     a = "11111111-2222-3333-4444-555555555555"
     assert collapse_citations(f"## One\nFirst (${a}$, p. 1). Then (${a}$, p. 1).") == f"## One\nFirst. Then ({a}, p. 1)."
+    # Round 27's l2algebra wrote "(Resource: …, p. 2)" and the app showed "(Resource: , p. 2)".
+    assert collapse_citations(f"## One\nFirst (Resource: {a}, p. 2). Then (Source ID: `{a}`, p. 2).") == f"## One\nFirst. Then ({a}, p. 2)."
 
 
 def test_prompt_words_about_the_learner_question_are_sent_back_or_dropped():

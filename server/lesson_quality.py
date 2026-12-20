@@ -80,13 +80,15 @@ _CITATION = re.compile(r"[ \t]?[\[(][0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 _WRAPPED_CITATIONS = re.compile(r"\(\s*((?:\[[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[^\[\]()\n]*\]\s*[;,]?\s*)+)\)")
 
 _MATH_ID = re.compile(r"\$\s*([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\s*\$")
+# Round 27's day 3 l2algebra cited "(Resource: uuid, p. 2)" and the app showed "(Resource: , p. 2)".
+_NAMED_ID = re.compile(r"\((?:resource|source)(?:\s+id)?\s*:?\s*`?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})`?", re.I)
 
 
 def collapse_citations(text):
     """Keep only the last of each repeated citation in a section. Writers cite after nearly every sentence whatever the prompt
     says (round 6 had up to 36 per lesson), and raters found the repeats the noisiest part of the lesson."""
     # Round 26's algebra wrapped the id in maths, "($ab07bf51-…$, p. 1)", and the app showed "($$, p. 1)".
-    text = _MATH_ID.sub(r"\1", text)
+    text = _NAMED_ID.sub(r"(\1", _MATH_ID.sub(r"\1", text))
     text = _WRAPPED_CITATIONS.sub(lambda m: " ".join(re.findall(r"\[[^\[\]]*\]", m.group(1))), text)
     parts = re.split(r"(?m)^(?=#{1,4} )", text)
     out = []
