@@ -1761,8 +1761,11 @@ def scheduled_generate(topic_id, body):
 
 
 def prepare_daily_reviews():
-    route = next(route for route in app.routes if route.path == "/review-questions/due" and "GET" in route.methods)
-    route.endpoint(clock.today())
+    try:
+        import reviews
+        reviews.prepare_lesson_reviews(connect, model_reply)     # a few hours after each lesson, capped per subject a day
+    except Exception:
+        log.exception("Could not write review questions for completed lessons")
     replan_daily()
     try:
         import variants

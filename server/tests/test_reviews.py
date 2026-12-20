@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 from pydantic import ValidationError
 
 import review_plan
-from reviews import ReviewAnswer, ReviewQuestion, review_router
+from reviews import REVIEW_DELAY, RETRY_AFTER, ReviewAnswer, ReviewQuestion, prepare_lesson_reviews, review_router
 
 
 class Result:
@@ -50,40 +50,98 @@ class Database:
         raise AssertionError(sql)
 
 
-def test_completed_lessons_automatically_get_reviews_once():
-    class ReviewDatabase:
-        generated = False
-        inserted = []
+class LessonReviewDatabase:
+    """Lessons waiting for review questions, by subject, and the questions written for them."""
+    def __init__(self, lessons):
+        self.lessons = {lesson_id: {"topic": topic, "subject": subject, "completed": completed, "done": False, "attempts": 0, "tried": None}
+                        for lesson_id, topic, subject, completed in lessons}
+        self.inserted = []
 
+    def __enter__(self): return self
+    def __exit__(self, *args): pass
+
+    def execute(self, sql, params=()):
+        if "FROM lessons l JOIN topics" in sql:
+            ready, retry = params
+            return Result([(i, l["subject"]) for i, l in self.lessons.items() if not l["done"] and l["completed"] <= ready
+                           and (l["tried"] is None or l["tried"] <= retry)])
+        if "SELECT count(*) FROM review_questions" in sql:
+            subject, start = params
+            return Result((sum(1 for q in self.inserted if self.lessons[q[8]]["subject"] == subject and q[9] >= start),))
+        if sql.startswith("UPDATE lessons SET review_attempted_at"):
+            at, lesson_id, _ = params
+            lesson = self.lessons[lesson_id]
+            lesson["tried"], lesson["attempts"] = at, lesson["attempts"] + 1
+            return Result((lesson["topic"], "Assistant-written lesson", [], lesson["attempts"]))
+        if "SET review_generated_at" in sql:
+            self.lessons[params[0]]["done"] = True
+        elif "review_attempts - 1" in sql:
+            self.lessons[params[0]]["attempts"] -= 1
+        elif "INSERT INTO review_questions" in sql:
+            self.inserted.append(params)
+        return Result([])
+
+
+def _three_questions(calls):
+    def reply(*args, **kwargs):
+        calls.append(args)
+        return json.dumps([{"question": f"What is force {n}?", "expected_answer": "A push or pull.", "concept": "force"} for n in range(3)])
+    return reply
+
+
+def test_completed_lessons_get_reviews_once_a_few_hours_later():
+    now = datetime(2026, 10, 31, 1, tzinfo=timezone.utc)
+    db = LessonReviewDatabase([(1, 2, 7, now - timedelta(hours=1))])
+    calls = []
+    prepare_lesson_reviews(lambda: db, _three_questions(calls), now=now)
+    assert calls == [] and db.inserted == []            # completed an hour ago: not yet
+    later = now + REVIEW_DELAY
+    prepare_lesson_reviews(lambda: db, _three_questions(calls), now=later)
+    prepare_lesson_reviews(lambda: db, _three_questions(calls), now=later + timedelta(hours=1))
+    assert len(calls) == 1 and len(db.inserted) == 3
+    assert "Relevant formulae" in calls[0][1][0]["content"]
+    assert "Do not substitute values" in calls[0][1][0]["content"]
+    assert {q[0] for q in db.inserted} == {2} and {q[8] for q in db.inserted} == {1}
+
+
+def test_each_subject_gets_at_most_five_lesson_questions_a_day():
+    now = datetime(2026, 10, 31, 1, tzinfo=timezone.utc)
+    done = now - timedelta(hours=5)
+    # Three lessons in subject 7 (two topics) and one in subject 8.
+    db = LessonReviewDatabase([(1, 2, 7, done), (2, 3, 7, done), (3, 2, 7, done), (4, 5, 8, done)])
+    calls = []
+    prepare_lesson_reviews(lambda: db, _three_questions(calls), now=now)
+    by_subject = lambda s: [q for q in db.inserted if db.lessons[q[8]]["subject"] == s]
+    assert len(by_subject(7)) == 5 and len(by_subject(8)) == 3
+    assert "Write 2 short review questions" in calls[1][1][0]["content"]     # only room for two more
+    assert not db.lessons[3]["done"]                     # waits for tomorrow
+    prepare_lesson_reviews(lambda: db, _three_questions(calls), now=now + timedelta(hours=2))
+    assert len(by_subject(7)) == 5
+    prepare_lesson_reviews(lambda: db, _three_questions(calls), now=now + timedelta(days=1))
+    assert len(by_subject(7)) == 8 and db.lessons[3]["done"]
+
+
+def test_a_bad_reply_is_retried_later_and_given_up_after_five_tries():
+    now = datetime(2026, 10, 31, 1, tzinfo=timezone.utc)
+    db = LessonReviewDatabase([(1, 2, 7, now - timedelta(hours=5))])
+    for attempt in range(5):
+        prepare_lesson_reviews(lambda: db, lambda *a, **k: "not json", now=now + attempt * RETRY_AFTER)
+        prepare_lesson_reviews(lambda: db, lambda *a, **k: "not json", now=now + attempt * RETRY_AFTER)   # too soon to retry
+        assert db.lessons[1]["attempts"] == attempt + 1
+    assert db.lessons[1]["done"] and db.inserted == []
+
+
+def test_due_list_never_calls_the_model():
+    class ListDatabase:
         def __enter__(self): return self
         def __exit__(self, *args): pass
         def execute(self, sql, params=()):
-            if "FROM lessons" in sql:
-                return Result([] if self.generated else [(1, 2, "Assistant-written lesson", [])])
-            if "FROM lesson_answers" in sql:
-                return Result([])
-            if "INSERT INTO review_questions" in sql:
-                self.inserted.append(params)
-            elif "UPDATE lessons" in sql:
-                self.generated = True
-            elif "FROM review_questions q" in sql:
-                return Result([])
+            assert "FROM lessons" not in sql
             return Result([])
-
-    db = ReviewDatabase()
-    model_calls = []
-    def reply(*args, **kwargs):
-        model_calls.append(args)
-        return json.dumps([{"question": "What is force?", "expected_answer": "A push or pull.", "concept": "force"}])
-    router = review_router(lambda: db, lambda: None, reply)
+    calls = []
+    router = review_router(lambda: ListDatabase(), lambda: None, lambda *a, **k: calls.append(a))
     due = next(route.endpoint for route in router.routes if route.path == "/review-questions/due")
-    due(date.today())
-    due(date.today())
-    assert len(db.inserted) == 1
-    assert len(model_calls) == 1
-    assert "Relevant formulae" in model_calls[0][1][0]["content"]
-    assert "Do not substitute values" in model_calls[0][1][0]["content"]
-    assert db.inserted[0][0] == 2
+    assert due(date.today()) == [] and calls == []
 
 
 def make_router(reply=None):

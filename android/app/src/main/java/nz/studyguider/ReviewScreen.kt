@@ -93,7 +93,7 @@ fun ReviewScreen(base: String, token: String, onNextQuestion: () -> Unit = {}) {
         try {
             // The server's date wins, so its planner and this screen agree on what "today" is.
             today = runCatching { api.getObject("/dev/clock").optString("today") }.getOrNull()?.takeIf { it.isNotBlank() } ?: today
-            // The due call also writes review questions for lessons completed since the last visit; the plan then gives today's list.
+            // Review questions are written on the server a few hours after a lesson is completed; the plan gives today's list.
             val due = api.getArray("/review-questions/due?as_of=$today")
             val planned = runCatching { api.getObject("/review-plan?as_of=$today") }.getOrNull()
             plan = planned?.optJSONArray("items")?.objectList() ?: due.objectList()
@@ -110,6 +110,8 @@ fun ReviewScreen(base: String, token: String, onNextQuestion: () -> Unit = {}) {
         } catch (e: CancellationException) { throw e } catch (e: Exception) { error = (e.message ?: "Could not load reviews") + ". Any draft is kept. Refresh to try again." }
         finally { busy = false }
     }
+    // "Due now" is today's capped list everywhere on this screen; a question past its date but kept for another day is not.
+    val planIds = plan.map { it.optLong("id") }.toSet()
     fun labelOf(q: JSONObject) = labels[q.optLong("topic_id")] ?: listOf(q.optString("subject"), q.optString("topic")).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Topic ${q.optLong("topic_id")}" }
 
     Column(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -124,7 +126,7 @@ fun ReviewScreen(base: String, token: String, onNextQuestion: () -> Unit = {}) {
             Text("Short questions on what you have learned, scheduled to come back just before you forget.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (loaded) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ReviewStat("${plan.size}", "Due now", Modifier.weight(1f).fillMaxHeight())
-                ReviewStat("${all.count { it.optString("due_date") > today }}", "Coming up", Modifier.weight(1f).fillMaxHeight())
+                ReviewStat("${all.count { it.optLong("id") !in planIds }}", "Coming up", Modifier.weight(1f).fillMaxHeight())
                 ReviewStat("${all.size}", "All questions", Modifier.weight(1f).fillMaxHeight())
             }
             if (leftOut > 0) Text("$leftOut more are due, kept for another day so today stays manageable (daily limit $cap).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -166,7 +168,7 @@ fun ReviewScreen(base: String, token: String, onNextQuestion: () -> Unit = {}) {
                         nextLabel = if (plan.size <= 1) "Finish review" else "Next question")
                 }
             }
-            else -> AllQuestions(all, today, ::labelOf, onOpen = { practising = it })
+            else -> AllQuestions(all, today, planIds, ::labelOf, onOpen = { practising = it })
         }
     }
 }
@@ -346,7 +348,7 @@ private fun EarlierAnswers(api: Api, questionId: Long) {
 
 /** Every saved question, filtered by topic, status and words, to answer early or revisit. */
 @Composable
-private fun AllQuestions(all: List<JSONObject>, today: String, labelOf: (JSONObject) -> String, onOpen: (JSONObject) -> Unit) {
+private fun AllQuestions(all: List<JSONObject>, today: String, planIds: Set<Long>, labelOf: (JSONObject) -> String, onOpen: (JSONObject) -> Unit) {
     var topic by rememberSaveable { mutableLongStateOf(0L) }
     var status by rememberSaveable { mutableStateOf("all") }
     var words by rememberSaveable { mutableStateOf("") }
@@ -370,7 +372,7 @@ private fun AllQuestions(all: List<JSONObject>, today: String, labelOf: (JSONObj
         OutlinedTextField(words, { words = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Search questions") }, shape = RoundedCornerShape(12.dp))
         val needle = words.trim().lowercase()
         val rows = all.filter { q ->
-            val due = q.optString("due_date") <= today
+            val due = q.optLong("id") in planIds
             (topic == 0L || q.optLong("topic_id") == topic) &&
                 (status == "all" || (status == "due" && due) || (status == "upcoming" && !due) || (status == "new" && q.optInt("answer_count") == 0)) &&
                 (needle.isEmpty() || "${q.optString("question")} ${q.optString("concept")}".lowercase().contains(needle))
@@ -381,13 +383,14 @@ private fun AllQuestions(all: List<JSONObject>, today: String, labelOf: (JSONObj
             Column {
                 rows.take(200).forEachIndexed { index, q ->
                     if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                    val due = q.optString("due_date") <= today
+                    val due = q.optLong("id") in planIds
+                    val held = !due && q.optString("due_date") <= today
                     Row(Modifier.fillMaxWidth().clickable { onOpen(q) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             val snippet = splitAnswer(q.optString("question")).text.replace(Regex("\\s+"), " ").replace("$", "")
                             Text(q.optString("concept").ifBlank { snippet.take(80) }.replace("$", ""), style = MaterialTheme.typography.titleSmall, maxLines = 2)
                             if (q.optString("concept").isNotBlank()) Text(snippet, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
-                            Text("${if (due) "Due now" else "Due ${q.optString("due_date")}"} · ${labelOf(q)} · ${if (q.optInt("answer_count") > 0) "answered ${q.optInt("answer_count")}×" else "not answered yet"}",
+                            Text("${if (due) "Due now" else if (held) "Kept for another day" else "Due ${q.optString("due_date")}"} · ${labelOf(q)} · ${if (q.optInt("answer_count") > 0) "answered ${q.optInt("answer_count")}×" else "not answered yet"}",
                                 style = MaterialTheme.typography.labelSmall, color = if (due) LocalStudyColours.current.amber else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Text(if (due) "Answer" else "Practise", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)

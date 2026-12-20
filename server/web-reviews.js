@@ -47,6 +47,8 @@ export async function renderReviews(container, api) {
 
   const isDue = question => question.due_date <= today;
   const dueQuestions = () => dueList;
+  // "Due now" is today's capped list everywhere on this page; a question past its date but kept for another day is not.
+  const isToday = question => dueList.some(item => item.id === question.id);
 
   async function loadLabels() {
     const subjects = await api('/subjects');
@@ -59,7 +61,7 @@ export async function renderReviews(container, api) {
   function drawChrome() {
     const due = dueQuestions().length;
     stats.replaceChildren();
-    for (const [value, name] of [[due, 'Due now'], [all.filter(q => !isDue(q)).length, 'Coming up'], [all.length, 'Total questions']]) {
+    for (const [value, name] of [[due, 'Due now'], [all.filter(q => !isToday(q)).length, 'Coming up'], [all.length, 'Total questions']]) {
       const stat = element('div', undefined, 'stat'); stat.append(element('b', String(value)), element('span', name)); stats.append(stat);
     }
     tabs.replaceChildren();
@@ -152,7 +154,7 @@ export async function renderReviews(container, api) {
       filters.topic = topic.value; filters.status = state.value; filters.text = text.value.trim().toLowerCase();
       list.replaceChildren();
       const rows = all.filter(q => (!filters.topic || String(q.topic_id) === filters.topic)
-        && (filters.status === 'all' || (filters.status === 'due' && isDue(q)) || (filters.status === 'upcoming' && !isDue(q)) || (filters.status === 'new' && !q.answer_count))
+        && (filters.status === 'all' || (filters.status === 'due' && isToday(q)) || (filters.status === 'upcoming' && !isToday(q)) || (filters.status === 'new' && !q.answer_count))
         && (!filters.text || `${q.question} ${q.concept}`.toLowerCase().includes(filters.text)));
       if (!rows.length) { list.append(element('li', all.length ? 'No questions match these filters.' : 'No review questions yet. They are created when you complete a lesson or get an exam answer wrong.', 'empty')); return; }
       for (const q of rows) {
@@ -162,10 +164,10 @@ export async function renderReviews(container, api) {
         text.append(q.concept ? inlineMath(q.concept, 'strong') : element('strong', snippet.slice(0, 80)));
         text.append(element('div', q.concept ? (snippet.length > 140 ? snippet.slice(0, 140) + '…' : snippet) : '', 'muted'));
         const meta = element('div', undefined, 'muted');
-        meta.append(element('span', isDue(q) ? 'Due now' : `Due ${q.due_date}`, `chip ${isDue(q) ? 'warn' : ''}`),
+        meta.append(element('span', isToday(q) ? 'Due now' : isDue(q) ? 'Kept for another day' : `Due ${q.due_date}`, `chip ${isToday(q) ? 'warn' : ''}`),
           ` ${labelOf(q.topic_id)} · ${q.answer_count ? `answered ${q.answer_count}×` : 'not answered yet'}`);
         text.append(meta);
-        const go = button(isDue(q) ? 'Answer' : 'Practise now', 'small'); if (isDue(q)) go.classList.add('primary');
+        const go = button(isToday(q) ? 'Answer' : 'Practise now', 'small'); if (isToday(q)) go.classList.add('primary');
         go.onclick = () => { queue = [q]; mode = 'practice'; returnTo = 'all'; show(true); };
         li.append(text, go); list.append(li);
       }
@@ -338,7 +340,7 @@ export async function renderReviews(container, api) {
     try {
       // The server's date wins, so its planner and this page agree on what "today" is.
       today = (await api('/dev/clock').catch(() => null))?.today || today;
-      // The due call also writes review questions for lessons completed since the last visit; the plan then gives today's list.
+      // Review questions are written on the server a few hours after a lesson is completed; the plan gives today's list.
       const [due] = await Promise.all([api(`/review-questions/due?as_of=${today}`), loadLabels().catch(() => { labels.clear(); status.dataset.names = 'failed'; })]);
       if (!Array.isArray(due)) throw new Error('Invalid due-question response.');
       const plan = await api(`/review-plan?as_of=${today}`).catch(() => ({ items: due, left_out: 0 }));

@@ -191,6 +191,9 @@ def create_lesson_tables(db):
     db.execute("ALTER TABLE lessons ADD COLUMN IF NOT EXISTS stage integer NOT NULL DEFAULT 1")
     db.execute("ALTER TABLE lessons ADD COLUMN IF NOT EXISTS completed_at timestamptz")
     db.execute("ALTER TABLE lessons ADD COLUMN IF NOT EXISTS review_generated_at timestamptz")
+    # Background review writing (reviews.prepare_lesson_reviews): tries so far and when it last tried.
+    db.execute("ALTER TABLE lessons ADD COLUMN IF NOT EXISTS review_attempts integer NOT NULL DEFAULT 0")
+    db.execute("ALTER TABLE lessons ADD COLUMN IF NOT EXISTS review_attempted_at timestamptz")
     # A Learning topic is a topic the learner has chosen to study, which builds from
     # basics to exam standard. Lessons belong to it when learning_topic_id is set.
     db.execute("""CREATE TABLE IF NOT EXISTS learning_topics (
