@@ -98,6 +98,9 @@ def _tail(side):
     # Round 22's "x_1 = 3 + 2.449 = 5.449": a number after '_' is a subscript, not a value.
     if re.search(r"_\s*$", side[:match.start()]):
         return ""
+    # Round 26's "G m1 m2 = (6.67 x 10^-11)(1.50 x 10^9)": a number touching a letter is part of a name such as m2.
+    if re.search(r"[A-Za-zα-ω]$", side[:match.start()]):
+        return ""
     # "from 0 to 1: -1 - 0 = -1", "the change is -1 - 0": a minus touching the number, after no number or variable, is its sign.
     if re.search(r"(?:^|[^\w)\s]|[A-Za-z]{2,})\s*-$", side[:match.start()]):
         return "-" + match.group(1).strip()
@@ -713,6 +716,18 @@ def factor_problems(text):
     return problems
 
 
+def _samples(*trees):
+    """The values of x to compare at: only the positive ones when a side has a root power such as ^{-0.5}, since index laws
+    for those hold for positive x (round 26's $(81x^6)^{-0.5} = \\frac{1}{9x^3}$ is $\\frac{1}{9|x|^3}$ for negative x)."""
+    for tree in trees:
+        for node in ast.walk(tree):
+            if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Pow):
+                exponent = node.right.operand if isinstance(node.right, ast.UnaryOp) else node.right
+                if not isinstance(exponent, ast.Constant) or not float(exponent.value).is_integer():
+                    return tuple(x for x in _SAMPLES if x > 0)
+    return _SAMPLES
+
+
 def simplify_problems(text):
     """A simplified form that is not the expression it simplifies: round 20's "Simplify $\\frac{3x^2 - 14x - 5}{x(5 + 3x)}$"
     factorised the top as $(3x + 1)(x - 5)$, then cancelled $(3x + 5)$ from another fraction and ended "Final Answer:
@@ -730,7 +745,7 @@ def simplify_problems(text):
         elif final and asked:
             stated = final.group(1).split("=")[-1].strip()
             tree = function_of_x(stated)
-            pairs = [(_at(asked[0], x), _at(tree, x)) for x in _SAMPLES] if tree else []
+            pairs = [(_at(asked[0], x), _at(tree, x)) for x in _samples(asked[0], tree)] if tree else []
             pairs = [(a, b) for a, b in pairs if a is not None and b is not None]
             if len(pairs) >= 3 and any(abs(a - b) > 1e-6 * max(1.0, abs(a)) for a, b in pairs):
                 problems.append({"claim": stated, "computed": None, "stated": None,
@@ -765,7 +780,7 @@ def quiz_problems(text):
     for number, (tree, question) in asked.items():
         stated = answers.get(number)
         answer = function_of_x(stated) if stated else None
-        pairs = [(_at(tree, x), _at(answer, x)) for x in _SAMPLES] if answer else []
+        pairs = [(_at(tree, x), _at(answer, x)) for x in _samples(tree, answer)] if answer else []
         pairs = [(a, b) for a, b in pairs if a is not None and b is not None]
         if len(pairs) >= 3 and any(abs(a - b) > 1e-6 * max(1.0, abs(a)) for a, b in pairs):
             problems.append({"claim": stated, "computed": None, "stated": None,

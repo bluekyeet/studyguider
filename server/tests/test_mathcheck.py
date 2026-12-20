@@ -382,3 +382,14 @@ def test_a_quotient_of_rounded_inputs_may_keep_the_unrounded_value():
     assert mathcheck.arithmetic_problems("$1.4771 / 0.6990 = 2.1133$") == []
     assert mathcheck.arithmetic_problems(r"$9.81 \times 0.4040 = 3.964$") == []
     assert mathcheck.arithmetic_problems(r"$2.5 \times 3.2 = 8.5$") != []
+
+
+def test_a_root_power_and_a_numbered_name_are_not_errors():
+    # Round 26: (81x^8/x^2)^{-0.5} = 1/(9x^3) holds for positive x, which is where index laws for root powers apply.
+    text = ("Simplify the expression $\left(\frac{81x^8}{x^2}\right)^{-0.5}$ completely.\n"
+            "Final answer: $\frac{1}{9x^3}$")
+    assert mathcheck.simplify_problems(text) == []
+    assert mathcheck.simplify_problems("Simplify $(4x^2)^{0.5}$.\nFinal answer: $4x$") != []
+    # Round 26's "G m1 m2 = (6.67 x 10^-11)(1.50 x 10^9)": the 2 is part of the name m2.
+    assert mathcheck.arithmetic_problems("G m1 m2 = (6.67 x 10^-11)(1.50 x 10^9) = 0.10005 N m^2.") == []
+    assert mathcheck.arithmetic_problems("so 3 x 4 = 13") != []
