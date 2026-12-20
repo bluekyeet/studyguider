@@ -348,3 +348,25 @@ def test_the_marker_is_told_a_slip_carried_on_is_still_an_error():
     payload = json.loads(seen["messages"][1]["content"])
     assert "a slip the learner points out is still an error" in seen["messages"][0]["content"].lower()
     assert any("(-2)^2 = -4" in error for error in payload["errors_found_by_code"])
+
+
+def test_round_25_marking_slips_are_asked_again_or_regraded():
+    from answer_media import draft_feedback
+    # Graphs day 3: Partly correct over "There is no error in the learner's answer", and a "marker solution" typo told to the learner.
+    assert "no error" in draft_feedback("**Partly correct.**\n\nWhat is missing or wrong: There is no error in the learner's answer.")
+    assert "marker solution" in draft_feedback("**Correct.** The marker solution text has a typo, but your answer is right.")
+    assert draft_feedback("**Correct.** There is no error in your working.") == ""
+    # L2algebra day 1: the marker said the learner's right -4kx - 3kx = -7kx should be -6kx.
+    asks = []
+    replies = iter(["**Incorrect.**\n\nWhat is wrong: you combined $-4kx$ and $-3kx$ as $-7kx$ instead of $-6kx$, so $k = 1/2$.",
+                    "**Correct.** $-7kx$ is right, so $k = 3/7$."])
+    api = client(Images(), model_reply=lambda model, messages, task: asks.append(messages) or next(replies, "**Correct.** Fine."))
+    feedback = api.post("/lessons/1/check", json={"question": "Find k.", "answer": "b = -7k + 3 = 0, so k = 3/7"}).json()["feedback"]
+    assert any("combine to $-7kx$, not $-6kx$" in ask[-1]["content"] for ask in asks) and feedback.startswith("**Correct.**")
+    # Mechanics day 2: final answers that agree with the marker's own, called Incorrect for rounding on the way, are not Incorrect.
+    asks.clear()
+    feedback = client(Images(), model_reply=lambda m, messages, t: asks.append(messages) or "**Incorrect.** 3.964 should be 3.96324.",
+                      solution="Final answer: r = 1823").post(
+        "/lessons/1/check", json={"question": "Find r.", "answer": "r = 7225 / 3.964 = 1822.9\nr = 1823"}).json()["feedback"]
+    assert "rounding on the way is not one" in asks[-1][-1]["content"] and feedback.startswith("**Partly correct.** 3.964")
+    assert "never incorrect" in asks[0][0]["content"] and "direction of every stated dependence" in asks[0][0]["content"]

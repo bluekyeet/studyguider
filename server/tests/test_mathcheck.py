@@ -365,3 +365,20 @@ def test_a_step_that_changes_the_root_of_a_linear_equation_is_found():
     for answer in ["3x - 2 = 4\n3x = 6\nx = 2", "2x + 1 = 0\nx - 3 = 0\n2x = -1", "5 = 3x - 4\n3x = 9\nx = 3",
                    "x - 3 = 0, so x = 3\n2x + 1 = 0\n2x = -1\nx = -1/2"]:
         assert mathcheck.answer_problems("", answer) == [], answer
+
+
+def test_like_terms_combined_wrongly_in_prose_are_found():
+    # Round 25's marker wrote that the learner "combined $-4kx$ and $-3kx$ as $-7kx$ instead of $-6kx$".
+    found = mathcheck.combine_problems("You combined $-4kx$ and $-3kx$ as $-7kx$ instead of $-6kx$.")
+    assert [p["message"] for p in found] == ["$-4kx$ and $-3kx$ combine to $-7kx$, not $-6kx$."]
+    assert mathcheck.combine_problems("You combined $-4kx$ and $-3kx$ as $-6kx$ instead of $-7kx$.") == []
+    found = mathcheck.combine_problems("From $-4kx + 12x - 3kx - 9x$, collecting them correctly gives $-6kx + 3x$.")
+    assert len(found) == 1 and "not equal" in found[0]["message"]
+    assert mathcheck.combine_problems("From $-4kx + 12x - 3kx - 9x$, collecting them gives $-7kx + 3x$.") == []
+
+
+def test_a_quotient_of_rounded_inputs_may_keep_the_unrounded_value():
+    # Round 25's learner wrote 1.4771 / 0.6990 = 2.1133 (ln 30 / ln 5) and 9.81 x 0.4040 = 3.964; both are within the rounding.
+    assert mathcheck.arithmetic_problems("$1.4771 / 0.6990 = 2.1133$") == []
+    assert mathcheck.arithmetic_problems(r"$9.81 \times 0.4040 = 3.964$") == []
+    assert mathcheck.arithmetic_problems(r"$2.5 \times 3.2 = 8.5$") != []

@@ -131,7 +131,7 @@ def _has_operator(expression):
     return bool(re.search(r"\d\s*[+\-*/^]\s*[\d(s]|sqrt", expression.lstrip("-")))
 
 
-def _close(computed, stated_text, approximate):
+def _close(computed, stated_text, approximate, slack=0.0):
     stated = evaluate(stated_text)
     if stated is None:
         return True
@@ -150,7 +150,17 @@ def _close(computed, stated_text, approximate):
         figures = [len((whole.lstrip("0") + part).lstrip("0")) for whole, part in re.findall(r"(\d+)\.(\d+)", stated_text)]
         if figures:
             tolerance = max(tolerance, abs(stated) * 0.5 * 10 ** (1 - min(figures)))
-    return abs(computed - stated) <= tolerance
+    return abs(computed - stated) <= tolerance + slack
+
+
+def _input_slack(expression, computed):
+    """How far a product or quotient of rounded decimals can move when each is half a last digit out: round 25's learner wrote
+    1.4771 / 0.6990 = 2.1133, which is ln 30 / ln 5 to four places, though the rounded inputs give 2.11316."""
+    if re.search(r"(?<=[\d)\s])[+\-]", expression.strip().lstrip("-")):
+        return 0.0
+    relative = sum(0.5 * 10 ** -len(part) / abs(float(whole + "." + part))
+                   for whole, part in re.findall(r"(\d+)\.(\d+)", expression) if float(whole + "." + part))
+    return abs(computed) * relative
 
 
 def _scaled(computed, stated):
@@ -189,9 +199,9 @@ def arithmetic_problems(text):
             # "1500 × 1000 = 1.5 megapixels", "27086 = 27.1 kJ": a result followed by a unit may carry a scale in that unit.
             if other is result and re.match(r"\s*[A-Za-zμµΩ]{2,}", right[right.find(result) + len(result):]) and _scaled(computed, evaluate(other)):
                 continue
-            if not _close(computed, other, sign == "≈"):
+            if not _close(computed, other, sign == "≈", _input_slack(expression, computed) if other is result else 0.0):
                 problems.append({"claim": f"{expression} {sign} {result}", "computed": round(computed, 6), "stated": evaluate(other)})
-    return problems + carried_problems(text) + derivative_problems(text) + factor_problems(text) + simplify_problems(text) + quiz_problems(text) + unit_problems(text) + sign_problems(text) + chain_problems(text) + expand_problems(text) + power_problems(text) + rearrange_problems(text)
+    return problems + carried_problems(text) + derivative_problems(text) + factor_problems(text) + simplify_problems(text) + quiz_problems(text) + unit_problems(text) + sign_problems(text) + chain_problems(text) + expand_problems(text) + power_problems(text) + rearrange_problems(text) + combine_problems(text)
 
 
 def carried_problems(text):
@@ -453,6 +463,51 @@ def expand_problems(text):
                 problems.append({"claim": f"{pieces[0].strip()} = {pieces[1].strip()}", "computed": None, "stated": None,
                                  "message": f"The working expands ${pieces[0].strip()}$ as ${pieces[1].strip()}$, but they are "
                                             f"not equal: expanding it again gives different terms."})
+    return problems
+
+
+def _same_polynomial(first, second):
+    """True when two polynomials in at most three letters ("-4kx + -3kx", "-7kx") agree at several values of them, False when
+    they differ, None when either cannot be read."""
+    letters = sorted(set(re.findall(r"[A-Za-z]", first + second)) - {"e"}, key=lambda letter: letter != "x")
+    if not letters or len(letters) > 3 or _polynomial_letters(first) is None or _polynomial_letters(second) is None:
+        return None
+    pieces = [f"({first}) + 0{letters[0]}", f"({second}) + 0{letters[0]}"]
+    differ = total = 0
+    for shift in (0.29, 1.13, -0.71):
+        values = [round(shift + 0.47 * n, 2) for n in range(1, len(letters))]
+        trees = [_with_values(piece, letters, values) for piece in pieces]
+        if None in trees:
+            return None
+        for x in _SAMPLES:
+            a, b = _at(trees[0], x), _at(trees[1], x)
+            if a is not None and b is not None:
+                total += 1
+                differ += abs(a - b) > 1e-6 * max(1.0, abs(a))
+    return None if total < 5 else differ * 2 <= total
+
+
+def combine_problems(text):
+    """Like terms combined wrongly in prose: round 25's marker wrote that the learner "combined $-4kx$ and $-3kx$ as $-7kx$
+    instead of $-6kx$", and marked a right k = 3/7 wrong for it. The checks above read only "=" between numbers."""
+    problems = []
+    flat = re.sub(r"\\[,;:! ]", " ", text or "")
+    for match in re.finditer(r"(?i)\bcombin\w*\s+\$([^$]+)\$\s+and\s+\$([^$]+)\$\s+(?:as|into|to get|to give|to)\s+\$([^$]+)\$"
+                             r"\s*,?\s*(?:instead of|rather than|not)\s+\$([^$]+)\$", flat):
+        a, b, stated, other = (piece.strip() for piece in match.groups())
+        total = f"({a}) + ({b})"
+        if _same_polynomial(total, stated) and _same_polynomial(total, other) is False:
+            problems.append({"claim": f"{a} + {b} = {other}", "computed": None, "stated": None,
+                             "message": f"${a}$ and ${b}$ combine to ${stated}$, not ${other}$."})
+    for line in flat.splitlines():
+        for match in re.finditer(r"(?i)\b(?:collect\w*|combin\w*|group\w*)\b[^$]{0,40}?\b(?:correctly\s+)?(?:gives|is|makes|comes to)\s+\$([^$]+)\$", line):
+            before = [chunk for chunk in re.findall(r"\$([^$]+)\$", line[:match.start()])
+                      if len(re.findall(r"[^\s^(+\-]\s*[+\-]", chunk.split("=")[0])) >= 2]
+            if before:
+                source, stated = before[-1].split("=")[0].strip(), match[1].strip()
+                if _same_polynomial(source, stated) is False:
+                    problems.append({"claim": f"{source} = {stated}", "computed": None, "stated": None,
+                                     "message": f"Collecting ${source}$ gives ${stated}$ in the working, but they are not equal."})
     return problems
 
 

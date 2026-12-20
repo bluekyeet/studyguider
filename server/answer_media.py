@@ -183,7 +183,7 @@ def named_fault(feedback):
     # Round 23's marker headed the part "What is wrong:" and began Correct over (4W)^2 = 4W^2.
     part = re.search(r"(?is)what is (?:missing or wrong|wrong or missing|wrong|missing)\b[\s*_#:>.\-]*(.*?)(?=\n[\s*#_]*next (?:step|stage)|\Z)", feedback or "")
     words = re.sub(r"[*_#>\-\s]+", " ", part.group(1)).strip() if part else ""
-    return "" if not words or re.match(r"(?i)(?:nothing|none|no\b|n/?a\b|not applicable|there is nothing|there are no)", words) else words
+    return "" if not words or re.match(r"(?i)(?:nothing|none|no\b|n/?a\b|not applicable|there is nothing|there are no|there is no (?:error|mistake))", words) else words
 
 
 _VERDICT = r"\W*(?:your answer is\W*)?(correct|partly correct|partially correct|incorrect)\b"
@@ -192,7 +192,11 @@ _VERDICT = r"\W*(?:your answer is\W*)?(correct|partly correct|partially correct|
 _DRAFT = re.compile(r"(?i)\bwait\b[,.!—–-]?\s*(?:let|look|that|no\b|actually|i\b)|\bself-correction\b|\bapologi(?:es|[sz]e)\b|"
                     r"\bon recomputation\b|\blet(?:'|’)?s (?:re-?evaluate|re-?check|re-?compute|check again)\b|"
                     r"\blet us (?:re-?evaluate|re-?check|re-?compute|check again)\b|\brecompute strictly\b|"
-                    r"\b(?:previous|earlier|first|original) (?:review|marking|feedback|check)\b|\bmy (?:earlier|previous) \w+")
+                    r"\b(?:previous|earlier|first|original) (?:review|marking|feedback|check)\b|\bmy (?:earlier|previous) \w+|"
+                    # Round 25's graphs feedback told the learner of a typo in "the marker solution text", which they never saw.
+                    r"\bmarker(?:'s|’s)?[ _]solution\b|\bmy own (?:solution|working)\b")
+# Round 25's graphs feedback began Partly correct and said "There is no error in the learner's answer".
+_NO_ERROR = re.compile(r"(?i)\b(?:there is no (?:error|mistake)|(?:the learner's|your) (?:answer|working) is (?:entirely|fully|completely) correct)\b")
 
 
 def verdict(feedback):
@@ -207,6 +211,9 @@ def draft_feedback(feedback):
     if found:
         return feedback[max(0, found.start() - 60):found.end() + 60].strip()
     first = verdict(feedback)
+    clear = _NO_ERROR.search(feedback or "")
+    if first in ("partly correct", "incorrect") and clear:
+        return clear[0]
     for later in re.finditer(r"(?i)\b(?:this|your|the) answer is\W*(correct|partly correct|partially correct|incorrect)\b", feedback or ""):
         if first and later[1].lower().replace("partially", "partly") != first:
             return later[0]
@@ -323,6 +330,13 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
                 "hold the slip. If marker_solution says the question cannot be answered as set, say so plainly first, credit "
                 "working that is right, and never mark the learner down for the question's fault. Quote the learner's own words "
                 "for each fault you name, and never fault something the answer does not say. "
+                # Round 25's marker called a right 1.82 x 10^3 m Incorrect for writing 3.964 for 3.96324 on the way, faulted
+                # 2.1133 against 2.113, and passed "making it heavier raises its natural frequency".
+                "Rounding at an intermediate step is not an error when the final answer is right to the figures it states: "
+                "mention it at most as a note, and an answer whose final results are right is never incorrect. Check the "
+                "direction of every stated dependence (what rises or falls as something else is increased) against the "
+                "lesson's formula before crediting it. marker_solution is for you only: never mention it or your own "
+                "solution to the learner. "
                 "Use $...$ LaTeX for maths. Keep it under 200 words. " + GUIDANCE)},
             {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
         ]
@@ -359,6 +373,14 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
                 {"role": "user", "content": "Your feedback begins Correct, but its own arithmetic is wrong: " + " ".join(slips[:3])
                  + " Recompute each step of the learner's working, including the sign of every substituted value, and rewrite "
                  "the feedback with the verdict that follows."}], "lesson-answer-check", image) or reply
+        # Round 25's marker said the learner's right -4kx - 3kx = -7kx should be -6kx and marked k = 3/7 Incorrect.
+        combined = [p["message"] for p in mathcheck.combine_problems(reply)]
+        if combined and not called_correct(reply):
+            reply = model_mark(model_reply, model_reply_vision, "education", messages + [
+                {"role": "assistant", "content": reply},
+                {"role": "user", "content": "Your feedback's own algebra is wrong: " + " ".join(combined[:3]) + " Recompute each "
+                 "step of the learner's working, drop any fault that came from that slip, and rewrite the feedback with the "
+                 "verdict that follows."}], "lesson-answer-check", image) or reply
         # Round 24's graphs Your Turn ended "x = 2/3" for 3x - 2 = 4 and was called Correct.
         mine, theirs = final_values(own), final_values(payload["answer"])
         agree = {} if re.search(r"(?i)final answer\W*cannot be answered", own) else same_values(mine, theirs)
@@ -379,7 +401,8 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
                 {"role": "assistant", "content": reply},
                 {"role": "user", "content": (f"Your feedback works the marking out again partway through ({doubt[:300]}). " if doubt
                  else "") + (f"Your own solution ends on the same result as the learner ({shown(theirs)}), so an error needs a "
-                 "step in the learner's working that is wrong on its own. " if agree and all(agree.values()) else "")
+                 "step in the learner's working that is wrong on its own, and rounding on the way is not one; with right final "
+                 "results the answer is never incorrect. " if agree and all(agree.values()) else "")
                  + "Check your verdict: for each error you named, quote the learner's own words where it occurs and "
                  "recompute that step. Keep each error you can find in the learner's answer, drop any you cannot, and begin with "
                  "the verdict that follows. Reply with the final feedback only, with no rechecking in it."}],
@@ -394,6 +417,10 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
                      "next step, with no rechecking in it."}], "lesson-answer-check", image) or reply
             if found and called_correct(reply):
                 reply = "**Partly correct.** Checking your working found an error: " + " ".join(found) + "\n\n" + reply
+        # Round 25's mechanics answer ended on the marker's own 1.82 x 10^3 m and was still called Incorrect.
+        incorrect = re.match(r"\W*(?:your answer is\W*)?incorrect\b", reply, re.I)
+        if incorrect and agree and all(agree.values()) and not found:
+            reply = "**Partly correct.** " + re.sub(r"^[\s.!:*_]*", "", reply[incorrect.end():])
         # Feedback that still begins Correct over an error it names is not correct.
         start = called_correct(reply)
         if start and named_fault(reply):
