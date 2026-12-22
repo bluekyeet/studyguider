@@ -418,3 +418,10 @@ def test_a_wrong_sum_shown_as_a_common_mistake_is_not_an_issue_but_its_correctio
     assert mathcheck.issues(shown % "+18") == []
     assert mathcheck.issues(shown % "-12")
     assert mathcheck.issues("**Step 2:** Multiply: $-6 \\times -3 = -18$.")
+
+
+def test_a_full_stop_after_a_number_ends_the_sum():
+    assert mathcheck.answer_problems("", "C truncates towards zero so this is -491. -491 + 32 = -459. The assert is true.") == []
+    assert mathcheck.answer_problems("", "1. -3 + 5 = 2") == []
+    assert len(mathcheck.answer_problems("", "so this is -491. -491 + 32 = -450.")) == 1
+    assert len(mathcheck.answer_problems("", "It is 2.5 + 1.5 = 5.")) == 1

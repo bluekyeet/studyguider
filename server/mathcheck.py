@@ -184,7 +184,8 @@ def arithmetic_problems(text):
     # Round 26's graphs feedback said "$-5 - 1$ evaluates to $-4$".
     said = re.sub(r"\$([^$\n]+)\$\s+(?:evaluates to|comes to|equals|simplifies to|works out (?:to|as))\s+\$([^$\n]+)\$",
                   r"$\1 = \2$", text or "")
-    for line in plain(said).splitlines():
+    # Round 28's "so this is -491. -491 + 32 = -459." ran on as -491 - 491 + 32: a full stop after a number ends the sum.
+    for line in re.sub(r"(?<=\d)\.[ \t]+", ".\n", plain(said)).splitlines():
         pieces = re.split(r"(=|≈)", line)
         for index in range(0, len(pieces) - 2, 2):
             left, sign, right = pieces[index], pieces[index + 1], pieces[index + 2]
