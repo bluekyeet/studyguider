@@ -173,3 +173,29 @@ def test_a_given_value_of_g_is_not_a_repeated_problem():
 
 def test_a_doubled_heading_is_shown_once():
     assert _tidy("### Your Turn 1\n\n### Your Turn 1\nTrace it.\n\n### Your Turn 2\nFix it.") == "### Your Turn 1\nTrace it.\n\n### Your Turn 2\nFix it."
+
+
+def test_the_opening_and_the_text_after_the_quiz_are_read_in_batches():
+    # Round 29's day 4 differentiation gave f''(1) = -0.541 for f'(x) = 4 - 4x before its first heading.
+    opening = "You asked about a zero second derivative. For example, if $f'(x) = 4 - 4x$ then $f''(1) = -0.541$, which confirms a maximum.\n\n"
+    after = "\n\nYou asked why the sign changes. " + " ".join(f"Multiplying {n} by minus one gives its negative." for n in range(45)) + "\n\n"
+    lesson = opening + LESSON.replace("upside-down U.\n", "upside-down U." + after)
+    found = accuracy.sections(lesson)
+    assert found[0][1] is accuracy.STATEMENTS and "-0.541" in json.dumps(found[0][2])
+    quiz = next(content["quiz"] for heading, _, content in found if heading == "Hei Mahi answers")
+    assert "upside-down U." in quiz and "You asked" not in quiz
+    batches = [content["statements"] for heading, _, content in found if heading == "the text after the Hei Mahi answers"]
+    assert len(batches) == 3 and sum(map(len, batches)) == 46 and max(map(len, batches)) <= accuracy.BATCH
+
+
+def test_code_proves_a_shown_failure_and_a_surd_question():
+    example = "### Worked Example 3: A failing test\n```c\nassert(fare(11) == 27);\n```\nIt prints:\nAssertion failed: (fare(11) == %s), function main, file t.c, line 12."
+    assert accuracy.proved_faults({"worked_example": example % 30})
+    assert accuracy.proved_faults({"worked_example": example % 27}) == []
+    turn = "Solve $x^2 - 6x + %s = 0$ with the quadratic formula, leaving your answer in exact surd form."
+    assert "4 is a square" in accuracy.proved_faults({"question": turn % 8})[0]
+    assert accuracy.proved_faults({"question": turn % 7}) == []
+    assert accuracy.proved_faults({"question": "Solve $x^2 - 6x + 8 = 0$. Use surds where needed."}) == []
+    # A proved fault is firm, so the last repair mends it or drops the Your Turn.
+    found = accuracy.lesson_faults("### Your Turn 1\n" + turn % 8, lambda *a, **k: json.dumps({"checks": [], "problem": ""}))
+    assert [firm for _, _, firm in found] == [True]

@@ -50,6 +50,10 @@ def _evaluate(node):
     raise _Unsafe(type(node).__name__)
 
 
+# "4.624 * 10^13" as typed after a division sign.
+_STANDARD_FORM = re.compile(r"/\s*(\d+(?:\.\d+)?\s*\*\s*10\s*\^\s*(?:\(\s*-?\s*\d+\s*\)|-?\d+))")
+
+
 def evaluate(expression):
     """The value of a plain arithmetic expression, or None when it is not one."""
     source = expression.replace("^", "**")
@@ -157,10 +161,16 @@ def _close(computed, stated_text, approximate, slack=0.0):
     return abs(computed - stated) <= tolerance + slack
 
 
-def _input_slack(expression, computed):
+def _input_slack(expression, computed, stated=""):
     """How far a product or quotient of rounded decimals can move when each is half a last digit out: round 25's learner wrote
     1.4771 / 0.6990 = 2.1133, which is ln 30 / ln 5 to four places, though the rounded inputs give 2.11316."""
     if re.search(r"(?<=[\d)\s])[+\-]", expression.strip().lstrip("-")):
+        # Round 29's learner wrote 6.68 - 5.89 = 0.796, right from the unrounded values, and was marked down for it. A result
+        # with more decimal places than any number in a plain sum was carried from unrounded ones.
+        places = [len(part) for part in re.findall(r"\d+\.(\d+)", expression)]
+        carried = re.fullmatch(r"\s*-?\s*\d+\.(\d+)\s*", stated)
+        if places and carried and len(carried[1]) > max(places) and re.fullmatch(r"[\d.\s+\-]+", expression):
+            return sum(0.5 * 10 ** -n for n in places)
         return 0.0
     relative = sum(0.5 * 10 ** -len(part) / abs(float(whole + "." + part))
                    for whole, part in re.findall(r"(\d+)\.(\d+)", expression) if float(whole + "." + part))
@@ -207,9 +217,15 @@ def arithmetic_problems(text):
             # "1500 × 1000 = 1.5 megapixels", "27086 = 27.1 kJ": a result followed by a unit may carry a scale in that unit.
             if other is result and re.match(r"\s*[A-Za-zμµΩ]{2,}", right[right.find(result) + len(result):]) and _scaled(computed, evaluate(other)):
                 continue
-            if not _close(computed, other, sign == "≈", _input_slack(expression, computed) if other is result else 0.0):
+            # Round 29's learner typed 5.983 x 10^18 / 4.624 x 10^13 = 1.29 x 10^5, right as standard form, and this check told the
+            # marker it came to 1.29 x 10^31. Either reading of the line may be the one meant.
+            if other is result and _STANDARD_FORM.search(expression):
+                grouped = evaluate(_STANDARD_FORM.sub(r"/ (\1)", expression))
+                if grouped is not None and _close(grouped, other, sign == "≈", _input_slack(expression, grouped, result)):
+                    continue
+            if not _close(computed, other, sign == "≈", _input_slack(expression, computed, result) if other is result else 0.0):
                 problems.append({"claim": f"{expression} {sign} {result}", "computed": round(computed, 6), "stated": evaluate(other)})
-    return problems + carried_problems(text) + derivative_problems(text) + factor_problems(text) + simplify_problems(text) + quiz_problems(text) + unit_problems(text) + sign_problems(text) + chain_problems(text) + expand_problems(text) + power_problems(text) + rearrange_problems(text) + combine_problems(text)
+    return problems + carried_problems(text) + substitution_problems(text) + derivative_problems(text) + factor_problems(text) + simplify_problems(text) + quiz_problems(text) + unit_problems(text) + sign_problems(text) + chain_problems(text) + expand_problems(text) + power_problems(text) + rearrange_problems(text) + combine_problems(text)
 
 
 def carried_problems(text):
@@ -231,6 +247,32 @@ def carried_problems(text):
                     problems.append({"claim": f"{match.group(1)} = {match.group(2).strip()} = {stated.group(2)}",
                                      "computed": round(computed, 6), "stated": evaluate(stated.group(2))})
                 break
+    return problems
+
+
+def substitution_problems(text):
+    """Numbers multiplied out wrongly beside a letter: round 29's answer key said "$12(2)x - 12(1) + 0 = 24x - 6$". A side that
+    still shows a product of two numbers ("12(2)x") is being worked out, not solved, so a side after it in the same letter has
+    to equal it. The leading terms have to agree too, which leaves an equation ("3(2)x = 5x + 4") alone."""
+    problems = []
+    for line in (text or "").splitlines():
+        if re.search(r"(?i)mistake|\bwrong|incorrect|\berror|instead of", line):
+            continue
+        for math_text in re.findall(r"\$\$?([^$]+)\$\$?", line):
+            pieces = re.split(r"=", re.sub(r"\\[,;:! ]", " ", math_text))
+            for before, after in zip(pieces, pieces[1:]):
+                if not re.search(r"\d\s*\(\s*-?\d+(?:\.\d+)?\s*\)", before) or not re.search(r"[A-Za-z]", after):
+                    continue
+                if _same_polynomial(before, after) is False:
+                    first, second = _in_one_letter(before), _in_one_letter(after)
+                    if not first or not second or first[0] is None or second[0] is None or first[1] != second[1]:
+                        continue
+                    far = _at(first[0], 1000.0), _at(second[0], 1000.0)
+                    if None in far or abs(far[0] - far[1]) > 0.02 * max(1.0, abs(far[0])):
+                        continue
+                    problems.append({"claim": f"{before.strip()} = {after.strip()}", "computed": None, "stated": None,
+                                     "message": f"The working states ${before.strip()} = {after.strip()}$, but multiplying it out "
+                                                "again gives different terms."})
     return problems
 
 

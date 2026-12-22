@@ -474,3 +474,11 @@ def test_each_sentence_of_an_answer_is_given_to_the_second_marker():
     from answer_media import statements
     assert statements("TDD: Red, Green. Assertions are on by default in Java, so they run.\n\nx = 1.5 m. It is right.") == [
         "TDD: Red, Green.", "Assertions are on by default in Java, so they run.", "x = 1.5 m.", "It is right."]
+
+
+def test_a_sentence_ending_in_a_number_is_a_statement_of_its_own():
+    # Round 29's "a is the starting value when t = 0. Differences and ratios: ..." was tested as one, and passed.
+    from answer_media import statements
+    assert statements("In it a is the starting value when t = 0. Differences come next. It is 24. Then stop.") == [
+        "In it a is the starting value when t = 0.", "Differences come next.", "It is 24.", "Then stop."]
+    assert statements("1. Divide by 2\n2. Add 3") == ["1. Divide by 2", "2. Add 3"]

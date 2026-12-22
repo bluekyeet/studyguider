@@ -425,3 +425,22 @@ def test_a_full_stop_after_a_number_ends_the_sum():
     assert mathcheck.answer_problems("", "1. -3 + 5 = 2") == []
     assert len(mathcheck.answer_problems("", "so this is -491. -491 + 32 = -450.")) == 1
     assert len(mathcheck.answer_problems("", "It is 2.5 + 1.5 = 5.")) == 1
+
+
+def test_typed_standard_form_and_unrounded_carrying_are_not_errors():
+    # Round 29 marked two right mechanics answers down because this check told the marker these were wrong.
+    for right in ("F = 5.983 x 10^18 / 4.624 x 10^13 = 1.29 x 10^5 N (3 s.f.)", "T = 6.68 - 5.89 = 0.796 N",
+                  "8.4 / 2 x 10^3 = 4200", "2.35 + 1.24 = 3.594"):
+        assert mathcheck.answer_problems("", right) == [], right
+    for wrong in ("F = 5.983 x 10^18 / 4.624 x 10^13 = 1.92 x 10^5 N", "T = 6.68 - 5.89 = 0.696 N", "T = 6.68 - 5.89 = 0.89 N",
+                  "6.68 - 5.89 = 0.78", "260 - 80 = 170"):
+        assert mathcheck.answer_problems("", wrong), wrong
+
+
+def test_numbers_multiplied_out_beside_a_letter_are_checked():
+    # Round 29's day 3 answer key.
+    key = "4. $24x - 6$: differentiating $f'(x) = 12x^2 - 12x + 5$ a second time gives $12(2)x - 12(1) + 0 = %s$."
+    assert mathcheck.issues(key % "24x - 6")
+    assert mathcheck.issues(key % "24x - 12") == []
+    for fine in ("$3(2)x = 5x + 4$", "$3(2)x = 12$", "$2(3)x + 1 = 6x + 1$", "**Mistake:** writing $12(2)x - 12(1) = 24x - 6$"):
+        assert mathcheck.substitution_problems(fine) == [], fine

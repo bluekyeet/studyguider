@@ -273,10 +273,10 @@ SECOND_MARKER = (
     'left out"]} ')
 
 
-def statements(answer):
+def statements(answer, limit=60):
     """An answer cut into its lines and sentences, so each is tested: round 26's "Assertions are on by default in Java" passed
     inside a right paragraph about test-driven development."""
-    return [part.strip() for line in (answer or "").splitlines() for part in re.split(r"(?<=[a-z)\]$][.!?])\s+(?=[A-Z])", line) if part.strip()][:60]
+    return [part.strip() for line in (answer or "").splitlines() for part in re.split(r"(?:(?<=[a-z)\]$][.!?])|(?<=[\s=]\d[.!?])|(?<=\d\d[.!?]))\s+(?=[A-Z])", line) if part.strip()][:limit]
 
 
 def second_marks(reply, answer):
