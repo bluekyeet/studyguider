@@ -1,0 +1,175 @@
+"""The independent accuracy pass over lessons and tutor replies."""
+import contextvars
+import json
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+import accuracy
+from explain import explain_router, tidy_reply
+from lesson_quality import _final_repair, _is_programming, _tidy, lesson_problems, review_and_revise, teaching_depth_issues
+from test_explain import FakeDB
+
+LESSON = """## Learning goal
+Find and classify the stationary points of functions with negative powers.
+
+## Hei Mahi
+1. State the concavity of a curve at a point where the second derivative is negative.
+
+## Hei Mahi answers
+1. Local maximum: a negative second derivative means the curve bends down like an upside-down U.
+
+## Stationary points
+A stationary point is where the gradient of the curve is zero, so solve the derivative equal to zero for x.
+
+### Worked Example 1: Classifying a stationary point
+Find the stationary point of $x + \\frac{16}{x}$ for x above zero, then say what kind it is.
+
+## Common mistakes
+Writing the derivative of $x^{-1}$ as $x^{-2}$, which drops the minus sign in front of the whole term.
+
+### Your Turn 1
+Find the stationary point of $f(x) = x - \\frac{16}{x}$ for $x > 0$ and classify it with the second derivative.
+"""
+
+
+def reply_json(**found):
+    return json.dumps(found)
+
+
+def test_each_section_gets_its_own_check_and_the_quiz_goes_with_its_answers():
+    parts = {heading: (system, content) for heading, system, content in accuracy.sections(LESSON)}
+    assert parts["Your Turn 1"][0] is accuracy.TURN
+    assert parts["Worked Example 1: Classifying a stationary point"][0] is accuracy.WORKED
+    assert parts["Hei Mahi answers"][0] is accuracy.QUIZ and "State the concavity" in parts["Hei Mahi answers"][1]["quiz"]
+    assert parts["Stationary points"][0] is accuracy.STATEMENTS
+    # Common mistakes quotes wrong lines on purpose.
+    assert not {"Learning goal", "Common mistakes", "Hei Mahi"} & set(parts)
+
+
+def test_a_failed_check_is_a_fault_even_when_the_rest_is_right():
+    def model(name, messages, task):
+        if messages[0]["content"] == accuracy.TURN:
+            return reply_json(solution="...", checks=[{"check": "algebra", "passed": True}, {"check": "f'(x) = 0 for x > 0", "passed": False}],
+                              problem="There is no stationary point.")
+        if messages[0]["content"] == accuracy.STATEMENTS:
+            return reply_json(statements=[{"said": "a", "test": "b", "true": False, "correct": "c"}])
+        return reply_json(checks=[{"check": "steps", "passed": True}], problem="")
+    found = accuracy.lesson_faults(LESSON, model)
+    assert [(h, firm) for h, _, firm in found] == [("Stationary points", False), ("Your Turn 1", True)]
+    assert "no stationary point" in found[1][1] and "x > 0" in found[1][1]
+
+
+def test_unchanged_sections_are_not_paid_for_twice_and_threads_keep_the_account():
+    account, calls = contextvars.ContextVar("account", default="none"), []
+    account.set("u7")
+
+    def model(name, messages, task):
+        calls.append(account.get())
+        return reply_json(checks=[])
+    seen = {}
+    accuracy.lesson_faults(LESSON, model, seen)
+    first = len(calls)
+    accuracy.lesson_faults(LESSON.replace("x - \\frac", "x + \\frac"), model, seen)
+    assert first == 4 and len(calls) == 5 and set(calls) == {"u7"}
+
+
+def test_a_check_that_cannot_run_or_be_read_finds_nothing():
+    def broken(*args, **kwargs):
+        raise OSError("gateway down")
+    assert accuracy.lesson_faults(LESSON, broken) == []
+    assert accuracy.lesson_faults(LESSON, lambda *a, **k: "not json") == []
+
+
+def test_latex_that_is_not_a_json_escape_is_still_read():
+    reply = '{"checks": [{"check": "\\pi r^2 with \\omega", "passed": false}], "problem": ""}'
+    assert "\\pi r^2" in accuracy._ask(lambda *a, **k: reply, "s", {})[0]
+
+
+TURNS = "".join(f"### Your Turn {n}\nQuestion {n} asks for the area of shape {n}.\n\n" for n in range(1, 5)) + \
+    "### Your Turn 5\nWithout looking back, write the key ideas.\n"
+
+
+def test_a_your_turn_with_no_answer_is_dropped_when_the_repair_does_not_mend_it():
+    faults = lambda text: [("Your Turn 2", "It has no answer.", True)] if "shape 2" in text else []
+    lesson, repairs, _ = _final_repair(TURNS, True, set(), lambda *a, **k: "", (), (), faults)
+    assert "shape 2" not in lesson and "shape 3" in lesson
+    assert any("dropped Your Turn 2" in r for r in repairs)
+
+
+def test_a_mended_section_is_kept_and_a_doubt_about_prose_never_flags():
+    faults = lambda text: [("Your Turn 2", "It has no answer.", True)] if "shape 2" in text else [("Areas", "Doubtful.", False)]
+    lesson, repairs, _ = _final_repair(TURNS, True, set(), lambda *a, **k: TURNS.replace("shape 2", "square 2"), (), (), faults)
+    assert "square 2" in lesson and any("corrected 1 fault" in r for r in repairs)
+
+
+def test_the_reviser_is_told_what_the_check_found():
+    asked = []
+
+    def model(name, messages, task):
+        if task == "lesson-revise":
+            asked.append(json.loads(messages[1]["content"]))
+            return LESSON
+        return json.dumps({"pass": True, "issues": []})
+    review_and_revise(LESSON, [], model, faults=lambda text: [("Your Turn 1", "There is no stationary point.", True)])
+    assert any("no stationary point" in i for i in asked[0]["issues"])
+
+
+def tutor(replies, **stream):
+    app, sent = FastAPI(), []
+
+    def model(name, messages, task="general", **kw):
+        sent.append((task, messages))
+        return replies[task].pop(0)
+    app.include_router(explain_router(FakeDB, lambda: None, model, stream.get("stream")))
+    return TestClient(app), sent
+
+
+WRONG = "Exponential decay curves like an upside-down bowl."
+FOUND = reply_json(statements=[{"said": WRONG, "test": "y'' > 0", "true": False, "correct": "It is concave up."}])
+
+
+def test_a_false_reply_is_written_again():
+    client, sent = tutor({"explain": [WRONG, "It is concave up."], "accuracy-check": [FOUND]})
+    assert client.post("/lessons/1/explain", json={"question": "Which way?"}).json()["explanation"] == "It is concave up."
+    assert "It is concave up" in sent[-1][1][-1]["content"]
+
+
+def test_a_right_reply_is_not_written_again():
+    client, sent = tutor({"explain": ["It is concave up."], "accuracy-check": [reply_json(statements=[])]})
+    assert client.post("/lessons/1/explain", json={"question": "Which way?"}).json()["explanation"] == "It is concave up."
+    assert [task for task, _ in sent] == ["explain", "accuracy-check"]
+
+
+def test_a_streamed_reply_is_replaced_and_an_older_app_is_shown_the_correction():
+    def stream(model, messages, task):
+        yield f"data: {json.dumps({'text': WRONG})}\n\n"
+    for query, key in (("?stream=1&replace=1", "replace"), ("?stream=1", "text")):
+        client, _ = tutor({"explain": ["It is concave up."], "accuracy-check": [FOUND]}, stream=stream)
+        body = client.post("/lessons/1/explain" + query, json={"question": "Which way?"}).text
+        events = [json.loads(line[5:]) for line in body.splitlines() if line.startswith("data:")]
+        assert events[0] == {"text": WRONG} and events[-1] == {"done": True}
+        assert "It is concave up." in events[1][key] and ("Corrected after checking" in events[1][key]) == (key == "text")
+
+
+def test_a_reply_drops_the_words_of_its_prompt():
+    uuid = "11b9daf2-855b-4c62-892c-fdd14f8d1082"
+    assert tidy_reply("Yes, an error in the lesson draft. Use a tab (resource draft, p. 1).") == "Yes, an error in the lesson. Use a tab."
+    assert tidy_reply(f"The sum is zero (evidence ID: {uuid}, pages 1–2).") == f"The sum is zero ({uuid}, pages 1–2)."
+
+
+def test_one_backtick_does_not_turn_a_maths_lesson_into_programs():
+    maths = "### Worked Example 1: Index laws\n" + "Simplify $x^2 \\times x^3$ to $x^5$. " * 10 + "The student wrote `x*x`.\n### Your Turn 1\nTry $y^2$.\n"
+    code = "### Worked Example 1: Asserts\nCall `assert()` and `main()` to test `total`.\n### Your Turn 1\nTry it.\n"
+    assert not _is_programming(maths) and _is_programming(code)
+    assert not [i for i in teaching_depth_issues(maths) if "fenced block" in i]
+    assert [i for i in teaching_depth_issues(code) if "fenced block" in i]
+
+
+def test_a_given_value_of_g_is_not_a_repeated_problem():
+    text = "### Worked Example 1\nUsing $g = 9.81\\text{ m s}^{-2}$, solve $3x^2 - 7x = 12$.\n"
+    assert lesson_problems(text) == {"3x^2-7x=12"}
+
+
+def test_a_doubled_heading_is_shown_once():
+    assert _tidy("### Your Turn 1\n\n### Your Turn 1\nTrace it.\n\n### Your Turn 2\nFix it.") == "### Your Turn 1\nTrace it.\n\n### Your Turn 2\nFix it."

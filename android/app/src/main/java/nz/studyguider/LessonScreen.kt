@@ -60,7 +60,7 @@ private suspend fun requestLessonHistory(base: String, token: String, topicId: L
 }
 
 private suspend fun explainLesson(base: String, token: String, lessonId: Long, question: String, paragraph: String = "", diagramId: Long? = null, history: List<Pair<String, String>> = emptyList(), onText: (suspend (String) -> Unit)? = null): String = withContext(Dispatchers.IO) {
-    val connection = URL(base.trimEnd('/') + "/lessons/$lessonId/explain" + if (onText != null) "?stream=1" else "").openConnection() as HttpURLConnection
+    val connection = URL(base.trimEnd('/') + "/lessons/$lessonId/explain" + if (onText != null) "?stream=1&replace=1" else "").openConnection() as HttpURLConnection
     try {
         connection.connectTimeout = 10000; connection.readTimeout = 100000
         connection.requestMethod = "POST"; connection.doOutput = true
@@ -82,6 +82,11 @@ private suspend fun explainLesson(base: String, token: String, lessonId: Long, q
                     val event = JSONObject(line.substringAfter("data:").trim())
                     if (event.has("error")) throw IllegalStateException(event.getString("error"))
                     if (event.optBoolean("done")) { done = true; break }
+                    // The server checks the finished reply and sends it again when it had to correct something.
+                    if (event.has("replace")) {
+                        answer.setLength(0); answer.append(event.getString("replace"))
+                        withContext(Dispatchers.Main) { onText(answer.toString()) }
+                    }
                     if (event.has("text")) {
                         answer.append(event.getString("text"))
                         check(answer.length <= 100000) { "Explanation is too large" }

@@ -28,6 +28,7 @@ fun main() {
     check(withoutSourceMarkers("damping [fbe407e5-2bdf-412c-89ef-0155f3bd4bbd, page 8, 25f731d3-852d-480c-9151-508405e0e9ec, page 6].") == "damping.")
     check(withoutSourceMarkers("AS 91166 (Resource ID: `abc3458d-b975-4d7f-8d04-35513966b94f`, p. 1), including") == "AS 91166, including")
     check(withoutSourceMarkers("(\"Demonstrate\", Resource ID: `3206fc65-14f9-4563-a428-f7c18863a105`, p. 1)") == "(\"Demonstrate\")")
+    check(withoutSourceMarkers("the index rule (evidence ID: abc3458d-b975-4d7f-8d04-35513966b94f, pages 1–2).") == "the index rule.")
     check(withoutSourceMarkers("see (Data booklet, p. 4) ok") == "see (Data booklet, p. 4) ok")
     check(scienceText("Ca(OH)2 and Fe2O3 and 91164 Q1") == "Ca(OH)₂ and Fe₂O₃ and 91164 Q1")
     check(scienceText("keep ${'$'}H2O${'$'} as is") == "keep ${'$'}H2O${'$'} as is")

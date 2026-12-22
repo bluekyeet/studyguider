@@ -81,14 +81,15 @@ _WRAPPED_CITATIONS = re.compile(r"\(\s*((?:\[[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}
 
 _MATH_ID = re.compile(r"\$\s*([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\s*\$")
 # Round 27's day 3 l2algebra cited "(Resource: uuid, p. 2)" and the app showed "(Resource: , p. 2)".
-_NAMED_ID = re.compile(r"\((?:resource|source)(?:\s+id)?\s*:?\s*`?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})`?", re.I)
+# Round 28 cited "(evidence ID: uuid, page 1)" the same way, up to eight times a lesson.
+_NAMED_ID = re.compile(r"\b(?:resource|source|evidence)(?:\s+id)?\s*:?\s*`?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})`?", re.I)
 
 
 def collapse_citations(text):
     """Keep only the last of each repeated citation in a section. Writers cite after nearly every sentence whatever the prompt
     says (round 6 had up to 36 per lesson), and raters found the repeats the noisiest part of the lesson."""
     # Round 26's algebra wrapped the id in maths, "($ab07bf51-…$, p. 1)", and the app showed "($$, p. 1)".
-    text = _NAMED_ID.sub(r"(\1", _MATH_ID.sub(r"\1", text))
+    text = _NAMED_ID.sub(r"\1", _MATH_ID.sub(r"\1", text))
     text = _WRAPPED_CITATIONS.sub(lambda m: " ".join(re.findall(r"\[[^\[\]]*\]", m.group(1))), text)
     parts = re.split(r"(?m)^(?=#{1,4} )", text)
     out = []
@@ -280,6 +281,12 @@ def teaching_size(text):
     return len(re.findall(r"(?im)^#{2,4} .*worked example", teaching)), len(teaching.split())
 
 
+def _is_programming(text):
+    """Whether a lesson teaches programming rather than maths that mentions some code: it has more code than maths."""
+    prose = _mask_code(text)
+    return len(re.findall(r"`[^`\n]+`", prose)) + 5 * len(re.findall(r"(?m)^\s*```\s*[a-z+#]+\s*$", text)) > len(re.findall(r"\$[^$\n]+\$", prose))
+
+
 def teaching_depth_issues(text):
     """Ask a thin draft for more teaching: beginners rated short, example-free lessons hard to learn from."""
     teaching = re.split(r"(?im)^#{1,3} your\s+turn\b", text, maxsplit=1)[0]
@@ -346,12 +353,15 @@ def teaching_depth_issues(text):
             issues.append("Show each assert or unit test inside a complete program the learner could run (its includes or "
                           "imports and main function or test class), then the exact message it prints when the check fails.")
             break
+    # Round 28's day 3 algebra turned into Python: one backtick in a maths lesson asked for programs, and once one was there
+    # every worked example and half the Your Turns needed one.
+    programming = _is_programming(text)
     # A programming lesson that names code (`assert()`) but only shows output: beginners could not picture the program.
-    if "`" in teaching and not re.search(r"(?im)^\s*```\s*(?!text|output|console|plain)[a-z+#]+\s*$", teaching):
+    if programming and "`" in teaching and not re.search(r"(?im)^\s*```\s*(?!text|output|console|plain)[a-z+#]+\s*$", teaching):
         issues.append("Show the code itself in a fenced block with its language (```c, ```python) in each worked example: the "
                       "program before, the lines added or changed, and the output it prints.")
     # Round 9's programming examples described a bug in words; each one needs the program it is about.
-    elif re.search(r"(?im)^\s*```\s*(?:c|c\+\+|cpp|java|python|javascript|js|csharp)\s*$", teaching):
+    elif programming and re.search(r"(?im)^\s*```\s*(?:c|c\+\+|cpp|java|python|javascript|js|csharp)\s*$", teaching):
         bare = [title for title, body in re.findall(r"(?ims)^#{2,4} +(worked example[^\n]*)$(.*?)(?=^#{1,4} |\Z)", teaching)
                 if "```" not in body]
         if bare:
@@ -432,7 +442,7 @@ def teaching_depth_issues(text):
             break
     yours =re.findall(r"(?ims)^#{1,3} your\s+turn[^\n]*$(.*?)(?=^#{1,3} |\Z)", text)[:-1]
     # Round 12's programming Your Turns only asked for explanations, so nobody traced or fixed any code.
-    if re.search(r"(?im)^\s*```\s*(?:c|c\+\+|cpp|java|python|javascript|js|csharp)\s*$", teaching) and yours \
+    if programming and re.search(r"(?im)^\s*```\s*(?:c|c\+\+|cpp|java|python|javascript|js|csharp)\s*$", teaching) and yours \
             and sum("```" in body for body in yours) * 2 < len(yours):
         issues.append("Give at least half the Your Turns (before the free-recall one) a short program in a fenced block to "
                       "trace, fix or extend, saying what output a correct answer gives, instead of only asking for an explanation.")
@@ -595,7 +605,9 @@ def lesson_problems(text):
     numbers = lambda f: [int(n) for n in re.findall(r"(?<![_^\d.])\d+", f)]
     # Round 20's day 4 algebra was sent back for "$x - 3 = 0 \implies x = 3$", a step any factorising lesson takes.
     step = lambda f: re.fullmatch(r"[a-z][+-]\d+=0(?:\\implies|\\Rightarrow|\\therefore)[a-z]=-?\d+", f)
-    return {f for f in maths if len(f) >= 8 and "," not in f and re.search(r"[a-z]", re.sub(r"\\[a-z]+", "", f), re.I)
+    # Round 28's day 4 mechanics was flagged only for "$g=9.81\text{ms}^{-2}$": a given value is data, not a problem.
+    given = lambda f: re.fullmatch(r"\\?[A-Za-z]+(?:_\{?\w+\}?)?=-?[\d.]+", re.sub(r"\\(?:text|mathrm)\{[^{}]*\}(?:\^\{?-?\d+\}?)?|\\[,;!]", "", f))
+    return {f for f in maths if len(f) >= 8 and "," not in f and not given(f) and re.search(r"[a-z]", re.sub(r"\\[a-z]+", "", f), re.I)
             and len(numbers(f)) >= 2 and max(numbers(f)) > 2 and not _general_formula(f) and not step(f)}
 
 
@@ -737,10 +749,12 @@ _QUESTION_ASIDE = re.compile(r"[ \t]*\((?:answering|addressing|in answer to|resp
 
 def _tidy(lesson):
     lesson = _QUESTION_ASIDE.sub("", lesson)
+    # Round 28's day 2 programming headed each question twice: "### Your Turn 1", a blank line, "### Your Turn 1".
+    lesson = re.sub(r"(?m)^(#{1,4} [^\n]+)\n(?:[ \t]*\n)*(?=\1[ \t]*$)", "", lesson)
     return renumber_sections(strip_heading_numbers(strip_grade_tags(collapse_general_knowledge(collapse_citations(strip_contamination(lesson))))))
 
 
-def _final_repair(lesson, reviewer_pass, gaps, model_reply, earlier, questions):
+def _final_repair(lesson, reviewer_pass, gaps, model_reply, earlier, questions, faults=lambda text: []):
     """Mend what the last review found, since no rewrite follows it: (lesson, repairs made, status).
 
     Round 21's day 3 mechanics kept 9307.25 for 9309.20 and its day 4 programming a Your Turn on Unity tests no example
@@ -789,6 +803,28 @@ def _final_repair(lesson, reviewer_pass, gaps, model_reply, earlier, questions):
                     and len(checks(fixed)) < len(checks(lesson)) and new_examples >= examples and new_words >= 0.9 * words):
                 lesson = fixed
                 repairs.append(f"gave new numbers to {len(copied) - len(copies(fixed))} repeated worked example(s)")
+    # Round 28 shipped a worked example ending on m = 2, which leaves no quadratic, and four Your Turns with no answer.
+    firm = lambda t: [f"{heading}: {fault}" for heading, fault, sure in faults(t) if sure]
+    wrong = firm(lesson)
+    if wrong:
+        try:
+            fixed = model_reply("education", [
+                {"role": "system", "content": "You are a tutor correcting faults an independent check found in a lesson for a New "
+                 "Zealand student. Work each one out yourself first. For each section named, change its question or numbers so it has a "
+                 "right answer that makes sense, or correct the wrong statement, then work every step and the final answer again. "
+                 "Never put the answer in a Your Turn. Change no other section, heading or word, and never mention the check. "
+                 "Return only the complete lesson."},
+                {"role": "user", "content": json.dumps({"lesson": lesson, "faults": wrong}, ensure_ascii=False)},
+            ], task="lesson-revise")
+        except Exception:
+            fixed = None
+        if isinstance(fixed, str) and fixed.strip() and len(fixed) <= 100000:
+            fixed = _tidy(fixed)
+            (examples, words), (new_examples, new_words) = teaching_size(lesson), teaching_size(fixed)
+            if (len(checks(fixed)) <= len(checks(lesson)) and len(mathcheck.issues(fixed)) <= len(mathcheck.issues(lesson))
+                    and new_examples >= examples and new_words >= 0.9 * words and len(left := firm(fixed)) < len(wrong)):
+                lesson = fixed
+                repairs.append(f"corrected {len(wrong) - len(left)} fault(s) the accuracy check found: {'; '.join(wrong)[:600]}")
     # The free-recall Your Turn is never in the coverage, and at least three Your Turns stay.
     turns = len(re.findall(r"(?im)^#{2,4}[ \t]+your\s+turn\b", _mask_code(lesson)))
     if gaps and turns - len(gaps) >= 3:
@@ -799,23 +835,28 @@ def _final_repair(lesson, reviewer_pass, gaps, model_reply, earlier, questions):
     # Round 22's day 3 programming kept seven Your Turns, two of them an earlier lesson's programs: a Your Turn that repeats
     # a problem goes, then the last ones before the free-recall one until five are left.
     # Round 26's "$3x^2-10x+8=0$ in Your Turn 2 was already worked" did not begin with the Your Turn, so it stayed.
+    broken = sorted({int(m[1]) for f in firm(lesson) if (m := re.match(r"(?i)your\s+turn\s+(\d+)", f)) and int(m[1]) < turns})
     repeated = sorted({int(m[1]) for issue in practice_issues(lesson) + repeat_issues(lesson, earlier, questions)
                        if (m := re.match(r"(?:The program in |\$[^$]*\$ in )?Your Turn (\d+)\b", issue)) and int(m[1]) < turns}
                       # Round 27's day 2 Your Turn 3 started the learner from a factorisation of the wrong cubic, and the
                       # arithmetic fix left it; no learner can answer it, so it goes too.
-                      | {n for n, body in _your_turn_bodies(lesson) if n < turns and mathcheck.issues(body)})[:max(0, turns - 3)]
+                      | {n for n, body in _your_turn_bodies(lesson) if n < turns and mathcheck.issues(body)})
+    # A question with no answer goes before a repeat does.
+    repeated = (broken + [n for n in repeated if n not in broken])[:max(0, turns - 3)]
     kept = [n for n in range(1, turns) if n not in repeated]
     extra = kept[max(0, 4):] if len(kept) > 4 else []
     if repeated or extra:
         lesson = drop_your_turns(lesson, set(repeated) | set(extra))
         repairs.append(f"dropped Your Turn {', '.join(map(str, sorted(set(repeated) | set(extra))))}, which "
                        + ("repeated a problem, had wrong maths or " if repeated else "") + "went past five")
-    clean = reviewer_pass and not gaps and not checks(lesson) and not mathcheck.issues(lesson)
+    clean = reviewer_pass and not gaps and not checks(lesson) and not mathcheck.issues(lesson) and not firm(lesson)
     return lesson, repairs, "passed" if clean else "flagged"
 
 
-def review_and_revise(lesson, evidence, model_reply, progress=None, earlier=(), beyond="", questions=()):
+def review_and_revise(lesson, evidence, model_reply, progress=None, earlier=(), beyond="", questions=(), faults=None):
+    """faults, when given, is the accuracy check: it takes a lesson and returns [(heading, fault, firm)]."""
     from reviews import _clean_json
+    faults = faults or (lambda text: [])
     last_review = None
     lesson = _tidy(lesson)
     # Round 19's reviser swapped one repeated quadratic for another earlier lessons had also used.
@@ -878,6 +919,10 @@ def review_and_revise(lesson, evidence, model_reply, progress=None, earlier=(), 
                 last_review = json.dumps(verdict)
             # Arithmetic is checked in code (mathcheck.py), since a reviewing model can pass a wrong sum.
             issues = contamination_issues(lesson) + formula_issues(lesson) + teaching_structure_issues(lesson) + draft_text_issues(lesson) + grade_label_issues(lesson) + practice_issues(lesson) + repeat_issues(lesson, earlier, questions) + mathcheck.issues(lesson)
+            # A doubt about prose asks for a rewrite but never flags a lesson by itself.
+            issues += [f"An independent check of '{heading}' found: {fault} Work it out yourself; correct the statement, or give "
+                       "the question numbers that have a sensible answer and rework its steps. Leave it only if it is right."
+                       for heading, fault, sure in faults(lesson) if sure or attempt < 2]
             # Depth is asked for once, so a short but sound lesson is never flagged for its length.
             if attempt == 0:
                 issues += teaching_depth_issues(lesson)
@@ -894,7 +939,7 @@ def review_and_revise(lesson, evidence, model_reply, progress=None, earlier=(), 
             if verdict["pass"] and not verdict["issues"]:
                 return lesson, last_review, "passed"
             if attempt == 2:
-                lesson, repairs, status = _final_repair(lesson, reviewer_pass, gaps, model_reply, earlier, questions)
+                lesson, repairs, status = _final_repair(lesson, reviewer_pass, gaps, model_reply, earlier, questions, faults)
                 if repairs:
                     last_review = json.dumps({**verdict, "final_repairs": repairs})
                 return lesson, last_review, status

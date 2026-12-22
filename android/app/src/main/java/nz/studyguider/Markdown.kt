@@ -29,8 +29,8 @@ fun withoutSourceMarkers(text: String): String {
     val uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
     // Non-file evidence tags, e.g. `[S1, learner_answers]`, are internal labels, not reading content.
     // "(Resource ID: `uuid`, p. 1)": the whole citation goes, not just the id.
-    val named = text.replace(Regex("[ \\t]*\\(\\s*(?:resource|source)\\s+id:?\\s*`?$uuid`?(?:\\s*[,;]\\s*(?:pp?\\.|pages?)\\s*\\d+(?:\\s*[-–,]\\s*\\d+)*)?\\s*\\)", RegexOption.IGNORE_CASE), "")
-        .replace(Regex("(?:[,;]\\s*)?(?:(?:resource|source)\\s+id:?\\s*)?`$uuid`(?:\\s*[,;]\\s*(?:pp?\\.|pages?)\\s*\\d+(?:\\s*[-–,]\\s*\\d+)*)?", RegexOption.IGNORE_CASE), "")
+    val named = text.replace(Regex("[ \\t]*\\(\\s*(?:resource|source|evidence)\\s+id:?\\s*`?$uuid`?(?:\\s*[,;]\\s*(?:pp?\\.|pages?)\\s*\\d+(?:\\s*[-–,]\\s*\\d+)*)?\\s*\\)", RegexOption.IGNORE_CASE), "")
+        .replace(Regex("(?:[,;]\\s*)?(?:(?:resource|source|evidence)\\s+id:?\\s*)?`$uuid`(?:\\s*[,;]\\s*(?:pp?\\.|pages?)\\s*\\d+(?:\\s*[-–,]\\s*\\d+)*)?", RegexOption.IGNORE_CASE), "")
     val tagged = named.replace(Regex("[ \\t]*[\\[(](?:`?$uuid`?|S\\d+)\\s*[,;]\\s*[a-z]+(?:_[a-z]+)+\\s*[\\])]", RegexOption.IGNORE_CASE), "")
     // "[uuid, page 8, uuid, page 6]" left "[, page 8, , page 6]" when only "p. 8" was known.
     val citationsRemoved = tagged.replace(Regex("[ \\t]*[\\[(]`?$uuid`?(?:\\s*[,;]\\s*(?:`?$uuid`?|(?:pp?\\.?|pages?)\\s*\\d+(?:[–-]\\d+)?))*\\s*[\\])]", RegexOption.IGNORE_CASE), "")

@@ -392,6 +392,8 @@ def test_progress_stream_reports_stages_and_sends_only_the_reviewed_lesson():
     reviews = iter([{"pass": False, "issues": ["Fix it"]}, {"pass": True, "issues": []}])
 
     def reply(model, messages, task="general"):
+        if model == "education-reviewer" and "independent lesson reviewer" not in messages[0]["content"]:    # the accuracy check
+            return json.dumps({"checks": []})
         if model == "education-reviewer":
             return json.dumps(next(reviews))
         return "DRAFT-ONLY-TEXT" if task == "lesson-generate" else SYNTHETIC_LESSON

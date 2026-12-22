@@ -122,7 +122,8 @@ def test_explain_stream_completion_and_interruption(failure):
     events = [json.loads(line[5:]) for line in response.text.splitlines() if line.startswith("data:")]
     assert events[0] == {"text": "First paragraph."}
     assert ("error" in events[-1]) if failure else events[-1] == {"done": True}
-    assert not replies
+    # A finished reply is checked; an interrupted one is not.
+    assert replies == ([] if failure else ["accuracy-check"])
 
 
 def test_stream_does_not_silently_ignore_save_to_notes():

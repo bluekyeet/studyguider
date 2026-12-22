@@ -650,11 +650,14 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
         ], task="lesson-generate")
         if not isinstance(lesson, str) or not lesson.strip() or len(lesson) > MAX_MODEL_TEXT:
             raise HTTPException(502, "Model returned an invalid or oversized lesson")
+        from accuracy import lesson_faults
         from lesson_quality import review_and_revise
+        seen = {}
         # Round 20's day 4 mechanics left both of day 3's asks unanswered and restated the top-of-loop force wrongly, and
         # the reviewer, never shown them, passed it. It checks the newest lesson's asks, which no later lesson has met.
         latest = [r[0] for r in asked if r[1] == asked[0][1]] if asked else []
-        lesson, review, review_status = review_and_revise(lesson, evidence, model_reply, report, [r[0] for r in shown], beyond, latest)
+        lesson, review, review_status = review_and_revise(lesson, evidence, model_reply, report, [r[0] for r in shown], beyond, latest,
+                                                          faults=lambda text: lesson_faults(text, model_reply, seen))
         report("saving", "Saving")
         with connect() as db:
             if body._schedule_run is not None:
