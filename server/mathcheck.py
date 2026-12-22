@@ -81,7 +81,7 @@ def plain(text):
     text = re.sub(r"([\d)])([⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+)", lambda m: m.group(1) + "^(" + m.group(2).translate(_SUPERSCRIPT) + ")", text)
     text = _THOUSANDS.sub(lambda m: m.group(0).replace(",", ""), text)
     # "3 x 4" written for 3 times 4, within one line: "12x$$" then "$$4 \times 2 = 8$$" is not 12 * 4 * 2 = 8.
-    text = re.sub(r"(?<=\d)[ \t]*x[ \t]*(?=\d)", " * ", text)
+    text = re.sub(r"(?<=\d)[ \t]*x[ \t]*(?=\d)|(?<=\d)[ \t]+x[ \t]+(?=-\d)", " * ", text)
     # Round 22's "2(-8) - 24(-2) + 7 = -57" went unchecked: a number or bracket against an opening bracket multiplies it.
     text = re.sub(r"(?<=[\d)])(?=\()", "*", text)
     return text
@@ -131,7 +131,8 @@ def _head(side):
 
 
 def _has_operator(expression):
-    return bool(re.search(r"\d\s*[+\-*/^]\s*[\d(s]|sqrt", expression.lstrip("-")))
+    # Round 26's "-3 × -7 = -21" went unchecked: the second number may carry its own minus.
+    return bool(re.search(r"\d\s*[+\-*/^]\s*-?\s*[\d(s]|sqrt", expression.lstrip("-")))
 
 
 def _close(computed, stated_text, approximate, slack=0.0):
@@ -848,7 +849,7 @@ def typed_maths(text):
             lines.append(line)
             continue
         line = re.sub(r"\b(theta|omega|alpha|beta|lambda|mu|sigma|delta|tau|phi|rho|pi)\b", r"\\\1 ", line)
-        line = re.sub(r"(?<=[\d)])[ \t]+x[ \t]+(?=[\d(])", r" \\times ", line)
+        line = re.sub(r"(?<=[\d)])[ \t]+x[ \t]+(?=-?[\d(])", r" \\times ", line)
         # The separators stay, so "= 8x, 3 x 5 = 15" does not run together as 8x 3 x 5.
         pieces = re.split(r"([,;:]\s+|\.(?:\s+|$))", line)
         for index in range(0, len(pieces), 2):
@@ -866,6 +867,10 @@ def answer_problems(question, answer):
     answer is checked against the function the question gives; an error already in the question is not the learner's, nor is a
     slip the learner points out ("I first wrote 4^3 = 12 ... but")."""
     in_question = {p["claim"] for p in arithmetic_problems(question)}
+    # Round 27's "$4x^3 - 12x^2 - 40x = 0$ given that one factorisation starts with $(2x + 1)(x^2 - 3x - 10) = 0$" gives a wrong
+    # hint, and the learner's right $4x(x - 5)(x + 2) = 0$ was faulted for not matching it, so a wrong hint is not compared with.
+    for hint in factor_problems(question):
+        question = question.replace(hint["claim"], "")
     kept = "\n".join(line for line in (answer or "").splitlines()
                      if not re.search(r"(?i)mistake|\bwrong|incorrect|\berror|instead of|first wrote|at first|\bslip", line))
     typed = typed_maths(kept)
@@ -907,6 +912,8 @@ def _number(value):
 
 def issues(text):
     """Arithmetic problems as review issues for a writer, in the reviewer's form."""
+    # "**Mistake:** ... such as writing $-6 \\times -3 = -18$. **Correction:** ..." shows the wrong sum on purpose.
+    text = re.sub(r"(?i)\bmistake\b[^\n]*?(?=\bcorrect|\binstead\b|\bshould\b|\n|\Z)", "mistake ", text or "")
     return ["Arithmetic error: " + sentence + " Correct the working and everything that depends on it." for sentence in describe(arithmetic_problems(text))]
 
 

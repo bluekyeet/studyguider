@@ -403,3 +403,18 @@ def test_a_sum_said_in_words_is_checked():
     # Round 26's graphs feedback: "$-5 - 1$ evaluates to $-4$".
     assert arithmetic_problems("Here, $-5 - 1$ evaluates to $-4$.")[0]["computed"] == -6
     assert arithmetic_problems("Here, $-5 + 1$ comes to $-4$.") == []
+
+
+def test_a_product_with_a_negative_second_number_is_checked():
+    # Round 26's learner wrote "-3 × -7 = -21" and one marking in two called it correct.
+    for wrong in ("-3 × -7 = -21", "-3 x -7 = -21", "$-3 \\times -7 = -21$", "-6 / -3 = -2", "-5 x -1/2 = -5/2"):
+        assert mathcheck.answer_problems("Expand $-3(4x - 7)$.", wrong), wrong
+    for right in ("-3 × -7 = 21", "-3 x -7 = 21", "3 × -7 = -21", "5x -3 = 2", "-5 x -1/2 = 5/2", "2 - -3 = 5"):
+        assert mathcheck.answer_problems("Expand $-3(4x - 7)$.", right) == [], right
+
+
+def test_a_wrong_sum_shown_as_a_common_mistake_is_not_an_issue_but_its_correction_is_checked():
+    shown = "- **Mistake:** Forgetting signs, such as writing $-6 \\times -3 = -18$. **Correction:** Remember that $-6 \\times -3 = %s$."
+    assert mathcheck.issues(shown % "+18") == []
+    assert mathcheck.issues(shown % "-12")
+    assert mathcheck.issues("**Step 2:** Multiply: $-6 \\times -3 = -18$.")

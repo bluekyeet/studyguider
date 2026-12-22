@@ -58,9 +58,11 @@ class Images:
         raise AssertionError(sql)
 
 
-def client(db, model_reply=None, vision=None, solution=""):
-    """The marker's own solution, asked for before marking, is `solution`; every other call goes to model_reply."""
-    marker = model_reply and (lambda model, messages, task: solution if task == "lesson-answer-solve" else model_reply(model, messages, task))
+def client(db, model_reply=None, vision=None, solution="", second=""):
+    """The marker's own solution, asked for before marking, is `solution` and the second marker's reply is `second` (none by
+    default, so the first marking stands); every other call goes to model_reply."""
+    own = {"lesson-answer-solve": solution, "lesson-answer-second": second}
+    marker = model_reply and (lambda model, messages, task: own[task] if task in own else model_reply(model, messages, task))
     app = FastAPI()
     app.include_router(media_router(lambda: db, lambda: None, marker, vision))
     return TestClient(app)
@@ -119,6 +121,9 @@ def test_a_lesson_answer_with_a_graph_is_checked_with_its_image():
     seen = {}
 
     def vision(model, prompt, image, task):
+        if task == "lesson-answer-second":      # the second marker sees the drawing too
+            seen.update(second=(model, image))
+            return ""
         seen.update(prompt=prompt, image=image, task=task)
         return "Partly correct: the intercepts are right."
     api = client(db, model_reply=lambda *a, **k: "no image", vision=vision)
@@ -130,7 +135,7 @@ def test_a_lesson_answer_with_a_graph_is_checked_with_its_image():
     assert "answer that doubt directly" in seen["prompt"]
     # Round 20's mechanics marker gave "F_R = F_c - F_g (or F_g - F_c depending on direction)" for the top of a loop.
     assert "never 'or the other, depending on direction'" in seen["prompt"]
-    assert Image.open(io.BytesIO(seen["image"])).format == "PNG"
+    assert Image.open(io.BytesIO(seen["image"])).format == "PNG" and seen["second"] == ("education-reviewer", seen["image"])
 
 
 def test_a_lesson_answer_with_a_wrong_derivative_reaches_the_marker_with_the_error():
@@ -305,6 +310,8 @@ def test_the_marker_solves_the_question_first_and_a_correct_over_a_different_ans
         if task == "lesson-answer-solve":
             solves.append(messages)
             return "$3x = 6$\nFinal answer: $x = 2$"
+        if task == "lesson-answer-second":
+            return ""
         asks.append(messages)
         return "**Correct.** Every step is right." if len(asks) == 1 else "**Partly correct.** $3x - 2 = 4$ gives $3x = 6$."
     app = FastAPI()
@@ -372,26 +379,32 @@ def test_round_25_marking_slips_are_asked_again_or_regraded():
     assert "never incorrect" in asks[0][0]["content"] and "direction of every stated dependence" in asks[0][0]["content"]
 
 
+def found(learner="", correct="", solution=""):
+    """A second marker's reply: one statement found false, or none."""
+    statement = {"learner": learner, "test": "worked out", "true": False, "correct": correct} if learner else {"learner": "a", "true": True}
+    return json.dumps({"solution": solution, "statements": [statement], "missing": []})
+
+
 def test_a_recall_answer_called_correct_is_checked_against_the_lesson_and_leaked_notes_are_drafts():
     # Round 26's marker passed "Assertions are on by default in Java", and another ended on "internal marker notes".
     from answer_media import draft_feedback
     assert "internal marker notes" in draft_feedback("**Correct.** (Note: The value in internal marker notes was for x.)")
-    asks = []
+    asks, false = [], found("Assertions are on by default", "They need -ea.")
     replies = iter(["**Correct.** Nothing is missing or wrong.",
-                    json.dumps({"false": [{"learner": "Assertions are on by default", "correct": "They need -ea."}]}),
                     "**Partly correct.** You wrote \"Assertions are on by default\", but they need `-ea`."])
-    api = client(Images(), model_reply=lambda model, messages, task: asks.append(messages) or next(replies, "**Partly correct.** They need `-ea`."))
+    api = client(Images(), model_reply=lambda model, messages, task: asks.append(messages) or next(replies, "**Partly correct.** They need `-ea`."),
+                 second=false)
     feedback = api.post("/lessons/1/check", json={"question": "Without looking back, write the key ideas of this lesson.",
                                                   "answer": "TDD is red, green, refactor. Assertions are on by default."}).json()["feedback"]
-    assert len(asks) >= 3 and "Assertions are on by default" in asks[2][-1]["content"]
-    assert feedback.startswith("**Partly correct.**")
-    # A right recall answer stays Correct after one check.
+    assert len(asks) == 2 and "Assertions are on by default" in asks[1][-1]["content"]
+    assert feedback.startswith("**Partly correct.** You wrote")
+    # A right recall answer stays Correct with no more asked.
     asks = []
-    replies = iter(["**Correct.** Nothing is missing or wrong.", json.dumps({"false": []})])
-    api = client(Images(), model_reply=lambda model, messages, task: asks.append(messages) or next(replies))
+    api = client(Images(), model_reply=lambda model, messages, task: asks.append(messages) or "**Correct.** Nothing is missing or wrong.",
+                 second=found())
     feedback = api.post("/lessons/1/check", json={"question": "Without looking back, write the key ideas of this lesson.",
                                                   "answer": "TDD is red, green, refactor."}).json()["feedback"]
-    assert len(asks) == 2 and feedback.startswith("**Correct.**")
+    assert len(asks) == 1 and feedback.startswith("**Correct.**")
 
 
 def test_feedback_with_its_own_slip_is_asked_again_whatever_its_verdict():
@@ -406,15 +419,58 @@ def test_feedback_with_its_own_slip_is_asked_again_whatever_its_verdict():
 def test_an_explanation_called_correct_is_checked_and_feedback_about_the_learner_is_asked_again():
     # Round 27's graphs passed "Below 5 GB Company B is cheaper" for C = 5g + 10 against C = 2g + 25.
     from answer_media import draft_feedback
-    asks = []
-    replies = iter(["**Correct.** Nothing is missing or wrong.",
-                    json.dumps({"false": [{"learner": "Below 5 GB Company B is cheaper", "correct": "Company A is: 5(1) + 10 < 2(1) + 25."}]}),
-                    "**Partly correct.** You wrote \"Below 5 GB Company B is cheaper\", but Company A is."])
-    api = client(Images(), model_reply=lambda model, messages, task: asks.append(messages) or next(replies, "**Partly correct.** A is cheaper."))
-    feedback = api.post("/lessons/1/check", json={"question": "Solve, then explain what the intersection point represents.",
-                                                  "answer": "g = 5. Below 5 GB Company B is cheaper."}).json()["feedback"]
-    assert "Below 5 GB Company B is cheaper" in asks[2][-1]["content"] and feedback.startswith("**Partly correct.**")
+    asks, false = [], found("Below 5 GB Company B is cheaper", "Company A is: 5(1) + 10 < 2(1) + 25.")
+    question = {"question": "Solve, then explain what the intersection point represents.",
+                "answer": "g = 5. Below 5 GB Company B is cheaper."}
+    replies = iter(["**Correct.** Nothing is missing or wrong.", "**Partly correct.** Company A is cheaper below 5 GB."])
+    api = client(Images(), model_reply=lambda model, messages, task: asks.append((model, messages)) or next(replies), second=false)
+    feedback = api.post("/lessons/1/check", json=question).json()["feedback"]
+    assert asks[1][0] == "education-reviewer" and "Below 5 GB Company B is cheaper" in asks[1][1][-1]["content"]
+    assert feedback == "**Partly correct.** Company A is cheaper below 5 GB."
+    # A marker that keeps Correct over a statement found false twice is overruled, in the learner's own words.
+    api = client(Images(), model_reply=lambda model, messages, task: "**Correct.** Every step is right.", second=false)
+    feedback = api.post("/lessons/1/check", json=question).json()["feedback"]
+    assert feedback.startswith("**Partly correct.**") and 'you wrote "Below 5 GB Company B is cheaper"' in feedback and "Company A is" in feedback
+    # Words the learner never wrote are not held against them, and an unreadable second marking changes nothing.
+    for second in (found("Company B is always cheaper", "It is not."), "not JSON", json.dumps({"statements": []})):
+        api = client(Images(), model_reply=lambda model, messages, task: "**Correct.** Every step is right.", second=second)
+        assert api.post("/lessons/1/check", json=question).json()["feedback"] == "**Correct.** Every step is right."
     # Round 27's mechanics feedback was the marker's check of itself.
     assert "Your feedback notes" in draft_feedback("**Correct.** Your feedback notes that the learner's steps match.")
     assert "in the prompt" in draft_feedback("**Correct.** The reference to -210.25 in the prompt is the term.")
     assert draft_feedback("**Correct.** Your steps match, and your direction is right.") == ""
+
+
+def test_a_second_marker_raises_a_mark_only_when_the_final_values_match():
+    def mark(question, answer, second, solution, settled="**Correct.** Every step is right."):
+        asks = []
+
+        def reply(model, messages, task):
+            asks.append(messages)
+            return settled if "second marker" in messages[-1]["content"] else "**Partly correct.** Something is wrong."
+        api = client(Images(), model_reply=reply, second=second, solution=solution)
+        return api.post("/lessons/1/check", json={"question": question, "answer": answer}).json()["feedback"], asks
+    # Round 27's marker called the right roots partly correct because the question's hint was wrong.
+    question = ("Find all roots by fully factorising $4x^3 - 12x^2 - 40x = 0$ given that one factorisation starts with "
+                "$(2x + 1)(x^2 - 3x - 10) = 0$.")
+    answer = "Fully factorised: $4x(x - 5)(x + 2) = 0$\nFinal answer: $x = 0, 5, -2$"
+    feedback, asks = mark(question, answer, found(solution="Final answer: x = 0, 5, -2"), "Final answer: $x = 0, 5, -2$")
+    payload = json.loads(asks[0][1]["content"])
+    assert feedback.startswith("**Correct.**") and "errors_found_by_code" not in payload
+    assert "(2x + 1)(x^2 - 3x - 10) = 0" in payload["question_errors"][0]
+    # While being built, the second marker passed "3x - 4 = 0 so 3x = -4" and a wrong root was raised to Correct.
+    feedback, _ = mark("Solve $3x^2 - 10x + 8 = 0$.", "x = 2 or x = -4/3", found(solution="Final answer: x = 2 or x = 4/3"),
+                       "Final answer: x = 2 or x = 4/3")
+    assert feedback.startswith("**Partly correct.**")
+    # A recall answer has no final values; another Your Turn's gap was held against one.
+    feedback, _ = mark("Without looking back, write down the key ideas.", "Subtract the indices.", found(), "")
+    assert feedback.startswith("**Correct.**")
+    # A right final value does not clear a slip on the way.
+    feedback, _ = mark("Find the minimum.", "f(2) = 8/6\nx = 2", found(solution="Final answer: x = 2"), "Final answer: x = 2")
+    assert feedback.startswith("**Partly correct.**")
+
+
+def test_each_sentence_of_an_answer_is_given_to_the_second_marker():
+    from answer_media import statements
+    assert statements("TDD: Red, Green. Assertions are on by default in Java, so they run.\n\nx = 1.5 m. It is right.") == [
+        "TDD: Red, Green.", "Assertions are on by default in Java, so they run.", "x = 1.5 m.", "It is right."]
