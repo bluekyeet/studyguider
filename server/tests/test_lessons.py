@@ -123,7 +123,7 @@ class Database:
             self.result = ("Mechanics",) if params[0] == 1 else None
         elif "SELECT 1 FROM topics" in sql:
             self.result = (1,) if params[0] == 1 else None
-        elif "SELECT lesson FROM lessons WHERE topic_id" in sql:
+        elif "SELECT lesson, id FROM lessons WHERE topic_id" in sql:
             finished = self.__dict__.get("finished", set())
             self.result = [(r[3],) for r in reversed(self.rows) if r[1] == params[0]
                            and ("review_status IN" not in sql or r[5] in ("passed", "completed") or r[0] in finished)][:5]

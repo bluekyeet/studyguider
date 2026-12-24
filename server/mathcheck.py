@@ -96,6 +96,9 @@ def _tail(side):
     match = re.search(r"((?:sqrt\()?[\d.(][\d.\s+\-*/()^]*(?:sqrt\([\d.\s+\-*/()^]*\)[\d.\s+\-*/()^]*)*)$", side.rstrip())
     if not match:
         return ""
+    # "add the two numbers. $2 + 2 = 5$": the full stop before the sum is not part of it, and used to hide the sum.
+    if re.match(r"\.\s", match.group(1)):
+        return match.group(1)[1:].strip()
     # "f''(\sqrt{6}) = ...", "f(2) = 9": the bracket is what a function is applied to, not the value it is equal to.
     if match.group(1).startswith("(") and re.search(r"[A-Za-zα-ω']$", side[:match.start()]):
         return ""
@@ -123,6 +126,14 @@ def _head(side):
     if not match:
         return ""
     head = match.group(1).strip()
+    # Round 32's "0 = 36.0 + 1.50 vB" and "11 = 3(-2)^2 + m(-2) + n" were read as 36.0 + 1.50 and 3(-2)^2: the sum goes on into
+    # a letter, so it is an equation, not a calculation.
+    after = side[match.end():]
+    name = re.match(r"\s*([A-Za-z]{1,2})(?:_\{?\w+\}?|\d)?(?![A-Za-z])", after)
+    if name and (re.search(r"[+\-*/^]$", head) or re.search(r"\d\s*[+\-]", head) and re.fullmatch(r"[a-z][A-Z]", name[1])
+                 and not _UNIT.fullmatch("1" + name[1])
+                 or re.search(r"\d\s*[+\-]", head) and re.match(r"\s*[A-Za-z]\s*[+\-*/^]\s*[A-Za-z\d(]", after)):    # 12 - 2m + n
+        return ""
     # "= 3.0 v" is 3.0 times v, not the number 3.0: a single letter that is not a unit symbol makes it algebra.
     if re.match(r"\s*\*?\s*[a-zA-Zα-ω](?![a-zA-Z])", side[match.end():]) and not re.match(r"\s*[msgNJKWVALCTh]\b", side[match.end():]):
         return ""
@@ -150,6 +161,9 @@ def _close(computed, stated_text, approximate, slack=0.0):
     if number:
         decimals = len(number.group(2) or "")
         tolerance = max(tolerance, 0.5 * 10 ** -decimals + 1e-9)
+        # Round 32's 45 / 2.71682 = 16.5636, for 16.5635: with six figures shown, the last one can carry an earlier rounding.
+        if decimals and len((number.group(1) + number.group(2)).lstrip("0")) >= 6:
+            tolerance = max(tolerance, 2 * 10 ** -decimals)
         digits = (number.group(1).lstrip("0") + (number.group(2) or "")).rstrip("0") if decimals == 0 else (number.group(1).lstrip("0") + number.group(2)).lstrip("0")
         if decimals == 0 and len(digits) <= 3 and abs(stated) >= 100:
             tolerance = max(tolerance, 0.5 * 10 ** (len(number.group(1)) - len(digits)))   # "27100" written to three figures
@@ -225,7 +239,7 @@ def arithmetic_problems(text):
                     continue
             if not _close(computed, other, sign == "≈", _input_slack(expression, computed, result) if other is result else 0.0):
                 problems.append({"claim": f"{expression} {sign} {result}", "computed": round(computed, 6), "stated": evaluate(other)})
-    return problems + carried_problems(text) + substitution_problems(text) + derivative_problems(text) + factor_problems(text) + simplify_problems(text) + quiz_problems(text) + unit_problems(text) + sign_problems(text) + chain_problems(text) + expand_problems(text) + power_problems(text) + rearrange_problems(text) + combine_problems(text) + nature_problems(text) + result_problems(text)
+    return problems + carried_problems(text) + substitution_problems(text) + derivative_problems(text) + factor_problems(text) + simplify_problems(text) + quiz_problems(text) + unit_problems(text) + sign_problems(text) + chain_problems(text) + expand_problems(text) + power_problems(text) + exponent_problems(text) + rearrange_problems(text) + combine_problems(text) + nature_problems(text) + result_problems(text)
 
 
 _SAME_SIGN = (r"(?:(?:does|do|did)(?: not|n't|n’t) change sign|no (?:sign change|change (?:in|of) sign)|(?:has|have|is|are|keeps?) the same sign on (?:both|each) sides?|"
@@ -729,6 +743,33 @@ def power_problems(text):
     return problems
 
 
+def exponent_problems(text):
+    """A power whose own index is worked out wrongly: round 32's tutor wrote "4 \\times \\frac{2}{3}x^{\\frac{2}{3} - 1} =
+    \\frac{8}{3}x^{-\\frac{2}{3}}", where the index is -1/3."""
+    problems = []
+    power = re.compile(r"([A-Za-z])\s*\^\s*\{((?:[^{}]|\{[^{}]*\})*)\}")
+    for line in (text or "").splitlines():
+        if re.search(r"(?i)mistake|\bwrong|incorrect|\berror|instead of", line):
+            continue
+        for math_text in re.findall(r"\$\$?([^$]+)\$\$?", line):
+            pieces = math_text.split("=")
+            for before, after in zip(pieces, pieces[1:]):
+                first, second = power.findall(before), power.findall(after)
+                # One power of the same letter on each side, and nothing added to it, so the two indices have to agree.
+                outside = [power.sub("", side) for side in (before, after)]
+                if len(first) != 1 or len(second) != 1 or first[0][0] != second[0][0] or any(
+                        re.search(r"[+(]|(?<=[\w}])\s*-", side) or re.search(rf"(?<![A-Za-z\\]){first[0][0]}(?![A-Za-z])", side) for side in outside):
+                    continue
+                if not re.search(r"[+\-]\s*[\d\\]", first[0][1].strip()[1:]):
+                    continue
+                worked, stated = evaluate(plain(first[0][1]).strip()), evaluate(plain(second[0][1]).strip())
+                if worked is not None and stated is not None and abs(worked - stated) > 1e-6 + 0.005 * (("." in second[0][1])):
+                    problems.append({"claim": f"{before.strip()} = {after.strip()}", "computed": None, "stated": None,
+                                     "message": f"The index ${first[0][1].strip()}$ comes to {_number(worked)}, not ${second[0][1].strip()}$, so "
+                                                f"${before.strip()} = {after.strip()}$ is wrong."})
+    return problems
+
+
 def solve_problems(text):
     """A solution that does not solve the equation before it: round 23's learner went from "$-3 = 5x$" to "$x = 3/5$" and was
     marked correct. Each "letter = number" is checked against the latest linear equation in that letter before it; a heading,
@@ -1031,7 +1072,13 @@ def answer_problems(question, answer):
         computed = evaluate(plain(match[1]))
         if computed is not None and not _close(computed, match[2], False):
             problems.append({"claim": f"{match[1]} = {match[2]}", "computed": round(computed, 6), "stated": float(match[2])})
-    return describe([p for p in problems if p["claim"] not in in_question and not _corrected_later(p, typed)])
+    return describe([p for p in problems if p["claim"] not in in_question and not _corrected_later(p, typed)
+                     # The line that owns up to the slip ("I must have the sign wrong") is one of those left out above.
+                     and not _corrected_later(p, typed_maths(answer or ""))])
+
+
+_SECOND_TRY = re.compile(r"(?i)\bre-?(?:check|do|work|calculat|try)\w*|\bhmm+\b|\bmust have\b[^.\n]{0,40}\bwrong\b|\b(?:sign|that|this|it) (?:is|was|looks) wrong\b|"
+                         r"\b(?:check|try|do) (?:it |that |this )?again\b|\boops\b|\bwait\b|\bi made a (?:mistake|slip)\b")
 
 
 def _corrected_later(problem, text):
@@ -1048,7 +1095,11 @@ def _corrected_later(problem, text):
             if _close(problem["computed"], value, False):
                 return True
         position = flat.find(expression, position + 1)
-    return False
+    # Round 32's learner wrote 121 - 48 = 73, "I must have the sign wrong", then 121 + 48 = 169 and both right roots.
+    start = flat.find(problem["claim"])
+    doubt = _SECOND_TRY.search(flat, start + len(problem["claim"])) if start >= 0 else None
+    return bool(doubt) and any(_close(problem["computed"], value, False) for value in
+                               re.findall(r"[=≈]\s*(-?\d+(?:\.\d+)?)(?![\d.]*[ \t]*[*/^+\-][ \t]*[\d(])(?![\d.]*[ \t]*[A-Za-z(\\])", flat[doubt.end():]))
 
 
 def describe(problems, limit=6):

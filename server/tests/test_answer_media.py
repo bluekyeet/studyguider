@@ -61,8 +61,8 @@ class Images:
 def client(db, model_reply=None, vision=None, solution="", second=""):
     """The marker's own solution, asked for before marking, is `solution` and the second marker's reply is `second` (none by
     default, so the first marking stands); every other call goes to model_reply."""
-    own = {"lesson-answer-solve": solution, "lesson-answer-second": second}
-    marker = model_reply and (lambda model, messages, task: own[task] if task in own else model_reply(model, messages, task))
+    own = {"lesson-answer-solve": lambda: solution, "lesson-answer-second": second if callable(second) else lambda: second}
+    marker = model_reply and (lambda model, messages, task: own[task]() if task in own else model_reply(model, messages, task))
     app = FastAPI()
     app.include_router(media_router(lambda: db, lambda: None, marker, vision))
     return TestClient(app)
@@ -505,3 +505,46 @@ def test_a_learner_who_says_the_numbers_clash_is_answered():
     api.post("/lessons/1/check", json={"question": "Find I.", "answer": "I = 0.00668, but I could not make the two numbers agree."})
     api.post("/lessons/1/check", json={"question": "Find I.", "answer": "I = 0.00242, which agrees with the formula."})
     assert "learner_doubt" in seen[0] and "learner_doubt" not in seen[-1]
+
+
+def test_the_learner_never_reads_about_the_apps_own_checks():
+    from answer_media import draft_feedback, without_leaks
+    note = "(The automated note about $36.0 + 1.50$ was a false alarm caused by missing $v_B$.)"
+    assert draft_feedback("**Correct.** Nothing is wrong. " + note)
+    assert without_leaks("**Correct.** Nothing is wrong. " + note + "\nNote: the automated code check flagged 3(-2)^2 as 12.") == "**Correct.** Nothing is wrong."
+    kept = "**Correct.** Check your code before you run it. Your check of $x = 2$ (a good habit) works."
+    assert without_leaks(kept) == kept and not draft_feedback(kept)
+
+
+def test_a_correct_over_a_part_left_out_is_looked_at_again():
+    # Round 32's programming answer never mentioned debugging under a time limit, and the feedback praised it for that.
+    second = json.dumps({"solution": "", "statements": [{"learner": "Trace it", "true": True}], "missing": ["how to debug under a time limit"]})
+    asks, replies = [], iter(["**Correct.** You covered it all.", "**Partly correct.** You do not say what to do when time is short."])
+    api = client(Images(), model_reply=lambda model, messages, task: asks.append(messages) or next(replies), second=second)
+    question = {"question": "Explain how to debug under a time limit.", "answer": "Trace it with a debugger."}
+    assert api.post("/lessons/1/check", json=question).json()["feedback"].startswith("**Partly correct.** You do not say")
+    assert "how to debug under a time limit" in asks[1][-1]["content"]
+    # The marker may find the part in other words, and Correct stands unless the second marker misses it twice.
+    seconds = iter([second, found()])
+    correct = lambda model, messages, task: "**Correct.** You covered it all."
+    api = client(Images(), model_reply=correct, second=lambda: next(seconds))
+    assert api.post("/lessons/1/check", json=question).json()["feedback"].startswith("**Correct.**")
+    api = client(Images(), model_reply=correct, second=second)
+    assert "does not say it: how to debug under a time limit" in api.post("/lessons/1/check", json=question).json()["feedback"]
+    # A part no words are quoted for is missing; the app's own recall question names no parts.
+    quoted = json.dumps({"statements": [{"learner": "Trace it", "true": True}], "asked": [{"part": "a time limit", "answered_by": ""}]})
+    api = client(Images(), model_reply=correct, second=quoted)
+    assert "a time limit" in api.post("/lessons/1/check", json=question).json()["feedback"]
+    recall = {**question, "question": "Write each rule or method you met, when to use it, and one mistake."}
+    assert api.post("/lessons/1/check", json=recall).json()["feedback"].startswith("**Correct.**")
+
+
+def test_a_slip_put_right_in_the_working_does_not_lower_the_mark():
+    asks = []
+
+    def reply(model, messages, task):
+        asks.append(messages[-1]["content"])
+        return "**Correct.** You put the sign right." if "a slip put right" in asks[-1].lower() else "**Partly correct.** Your first line was wrong."
+    api = client(Images(), model_reply=reply, solution="Final answer: x = 13", second=found("121 - 48 = 73", "169", "Final answer: x = 13"))
+    answer = "11^2 - 4(4)(-3) = 121 - 48 = 73\nHmm, the sign is wrong. Rechecking: 121 + 48 = 169\nFinal answer: x = 13"
+    assert api.post("/lessons/1/check", json={"question": "Find x.", "answer": answer}).json()["feedback"].startswith("**Correct.**")

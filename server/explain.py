@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from accuracy import reply_faults
-from lesson_quality import collapse_citations
+from lesson_quality import collapse_citations, undouble
 from styles import style_for_topic
 
 
@@ -67,6 +67,8 @@ SYSTEM = (
     "learner_work is what this learner wrote for this lesson's questions; a value they ask about usually comes from there. "
     "Answer the exact thing asked, using the learner's own numbers: for 'why is it -5 and not 5', show the line that gives -5 and "
     "what 5 would give instead. "
+    # Round 32's reply opened "No, the minus sign does not get multiplied in" and then multiplied it in.
+    "When the question can be answered yes or no, work it out first, then open with the yes or no the working gives. "
     "Use LaTeX between $...$ for maths. Do not claim the answer is verified."
 )
 
@@ -95,7 +97,7 @@ _INTERNAL = re.compile(r"[ \t]*[(\[](?:the )?(?:resource|lesson|source|evidence)
 
 def tidy_reply(answer):
     """A reply without the words of its prompt: "(resource draft, p. 1)", "the lesson draft"."""
-    return re.sub(r"(?i)\b(the|this) lesson draft\b", r"\1 lesson", _INTERNAL.sub("", collapse_citations(answer)))
+    return re.sub(r"(?i)\b(the|this) lesson draft\b", r"\1 lesson", _INTERNAL.sub("", collapse_citations(undouble(answer))))
 
 
 def explain_router(connect, authorised, model_reply, model_reply_stream=None):

@@ -509,3 +509,31 @@ def test_the_value_an_equation_is_said_to_give_is_solved():
     for right in ("$-2.5 - 2.5a = 0$, leading to $a = -1$.", "$x^2 = 9$, so $x = 3$.", "$3x = 1$, so $x = 0.33$.",
                   "$2x + y = 5$, so $x = 1$ when $y = 3$.", "$2x + 1 = 0$ gives $x = -\\frac{1}{2}$."):
         assert mathcheck.issues(right) == [], right
+
+
+def test_a_sum_that_goes_on_into_a_letter_is_an_equation():
+    # Round 32's marker was told 0 = 36.0 + 1.50 was wrong for a learner who wrote 1.50 vB, and told the learner about it.
+    for text in ("0 = 36.0 + 1.50 vB", "11 = 3(-2)^2 + m(-2) + n", "11 = 12 - 2m + n"):
+        assert not arithmetic_problems(text), text
+    assert arithmetic_problems("39 = 36.0 + 1.50") and arithmetic_problems("5 + 3 = 9 m") and arithmetic_problems("9 = 5 + 3 kJ")
+
+
+def test_a_slip_the_learner_reworks_is_not_an_error_but_a_doubt_alone_is():
+    slip = "b^2 - 4ac = 11^2 - 4(4)(-3) = 121 - 48 = 73\nHmm, that is not a square, so I must have the sign wrong. Rechecking.\n"
+    assert not mathcheck.answer_problems("Solve it.", slip + "121 + 48 = 169, and sqrt(169) = 13")
+    assert mathcheck.answer_problems("Solve it.", slip + "I will use sqrt(73) = 8.54")
+    assert mathcheck.answer_problems("Solve it.", slip.split("\n")[0] + "\n121 + 48 = 169")
+
+
+def test_an_index_worked_out_wrongly_is_found():
+    assert "comes to -0.333333" in mathcheck.describe(arithmetic_problems(
+        r"$4 \times \frac{2}{3}x^{\frac{2}{3} - 1} = \frac{8}{3}x^{-\frac{2}{3}}$"))[0]
+    for text in (r"$\frac{2}{3}x^{\frac{2}{3} - 1} = \frac{2}{3}x^{-\frac{1}{3}}$", r"$x^{6-2} = x^4$", r"$x^{n-1} = x^{2}$",
+                 r"$x^{3-1} + 2 = x^3$", "Mistake: $x^{3-1} = x^{3}$"):
+        assert not arithmetic_problems(text), text
+
+
+def test_the_last_of_six_figures_can_carry_an_earlier_rounding():
+    assert not arithmetic_problems("45 / 2.71682 = 16.5636")
+    assert arithmetic_problems("45 / 2.71682 = 16.5736") and arithmetic_problems("7 / 3 = 2.35")
+    assert arithmetic_problems("Add the two numbers. $2 + 2 = 5$ is the total.")

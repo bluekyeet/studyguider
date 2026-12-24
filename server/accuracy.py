@@ -60,7 +60,11 @@ WORKED = (
     "'equals' or 'equivalently' at a test value. In a table, work out every row again: a running total adds the rows so far, and "
     "percentages come from the parts. For a program, run it by hand first: its shown output or error must be what that exact code "
     "prints, an assertion shown failing must be in the code with those same numbers and must really fail, and a fix must make "
-    "every test shown pass. Return ONLY JSON, the working "
+    "every test shown pass without loosening a check that was right. "
+    # Round 32's "refactor" aborted where the first version returned 0, and its optimisation worked a triangle its words did not describe.
+    "Code called a refactor must give what the old code gave for every input, negative and edge values included, so run both on one "
+    "of each. When the words describe a figure, build it from the words alone: fail the check if they do not fix it, or if the "
+    "working uses a different one. Return ONLY JSON, the working "
     "first: {\"solution\": \"working and final answer\", \"checks\": [{\"check\": \"what is tested, with numbers\", \"passed\": true or "
     "false}], \"problem\": \"the exact words that are wrong and what is right, or empty\"}")
 

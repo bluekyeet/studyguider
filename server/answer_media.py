@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 import answer_forms
 import mathcheck
 import mathtext
+from lesson_quality import undouble
 
 # The slashes may be escaped: an exam answer with parts is a JSON document, and the Android app's JSON writer (org.json)
 # writes "/" as "\/", so a drawing in part (a) is stored as ![Drawing 1](\/answer-images\/42).
@@ -200,6 +201,8 @@ _DRAFT = re.compile(r"(?i)\bwait\b[,.!—–-]?\s*(?:let|look|that|no\b|actually
                     r"\b(?:internal|marker(?:'s|’s)?|marking) notes?\b|\binternal (?:marker|marking|solution)\b|"
                     # Round 27's mechanics feedback read "Your feedback notes that the learner's steps ... The reference to
                     # -210.25 in the prompt ...", the marker's check of itself, not words to the learner.
+                    # Round 32's told the learner "(The automated note about 36.0 + 1.50 was a false alarm ...)".
+                    r"\b(?:automated|automatic|code)[ -](?:code )?(?:notes?|checks?|checker)\b|\bfalse alarm\b|\berrors_found_by_code\b|"
                     r"\byour (?:feedback|review|marking)\b|\bin the prompt\b|\bthe (?:learner|student)(?:'s|’s)?\b|\bsecond marker\b")
 # Round 25's graphs feedback began Partly correct and said "There is no error in the learner's answer".
 _NO_ERROR = re.compile(r"(?i)\b(?:there is no (?:error|mistake)|(?:the learner's|your) (?:answer|working) is (?:entirely|fully|completely) correct)\b")
@@ -209,6 +212,23 @@ def verdict(feedback):
     """The verdict a marker's feedback begins with: correct, partly correct or incorrect, or "" when it begins with none."""
     found = re.match(_VERDICT, feedback or "", re.I)
     return found[1].lower().replace("partially", "partly") if found else ""
+
+
+_LEAK = re.compile(r"(?i)\b(?:automated|automatic|code)[ -](?:code )?(?:notes?|checks?|checker)\b|\bfalse alarm\b|\berrors_found_by_code\b")
+
+
+def without_leaks(feedback):
+    """Feedback without the sentences or bracketed notes about the app's own checks, which mean nothing to a learner."""
+    feedback = re.sub(r"[ \t]*\((?:[^()\n]|\([^()\n]*\))*\)", lambda m: "" if _LEAK.search(m[0]) else m[0], feedback)
+    lines = []
+    for line in feedback.split("\n"):
+        if _LEAK.search(line):
+            kept = " ".join(s for s in re.split(r"(?<=[.!?])\s+(?=[A-Z*$])", line) if not _LEAK.search(s))
+            if not kept.strip():
+                continue
+            line = kept
+        lines.append(line)
+    return "\n".join(lines)
 
 
 def draft_feedback(feedback):
@@ -279,13 +299,17 @@ SECOND_MARKER = (
     # Round 31's learner wrote that JUnit "works for C programmes as well as Java" beside a lesson that says it is for Java.
     "A claim about where something applies (which language, tool, situation or range) is tested by itself: quote the lesson's line on "
     "it, or what is true, and compare. A slip the learner quotes as their own first try and then puts right ('First I wrote ..., but "
-    "...') is not a statement they make: test what they changed it to. 3. List each "
+    "...', or a line followed by 'I must have the sign wrong. Rechecking: ...') is not a statement they make: test what they changed it "
+    # Round 32's learner was asked how to debug under a time limit, never said, and both markers called it covered.
+    "to. 3. In asked, list each separate thing the question's own words ask for (each item of a list such as 'explain A, B and C' by itself), and "
+    "beside it copy the learner's exact words that answer that very thing, its qualifying words included ('under a time limit', 'for "
+    "a negative value'), or leave it empty when none do; words about a neighbouring idea do not answer it. 4. List each "
     "part the question explicitly asks for that the answer leaves out entirely. Wording, style, brevity, rounding on the "
     "way and ideas the question does not ask for are never missing. A question that asks for key ideas is answered by "
     "stating them in the learner's own words; it does not ask for other questions to be solved. Return ONLY JSON, with the "
     'test written before its result: {"solution": "your working and final answer", "statements": [{"learner": "exact '
-    'words", "test": "your calculation", "true": true or false, "correct": "what is right, when false"}], "missing": ["part '
-    'left out"]} ')
+    'words", "test": "your calculation", "true": true or false, "correct": "what is right, when false"}], "asked": [{"part": "the question\'s words", '
+    '"answered_by": "the learner\'s exact words, or empty"}], "missing": ["part left out"]} ')
 
 
 def statements(answer, limit=60):
@@ -304,7 +328,9 @@ def second_marks(reply, answer):
     said = _words(answer)
     false = [{key: str(t.get(key) or "") for key in ("learner", "test", "correct")} for t in tested
              if t.get("true") is False and _words(str(t["learner"]))[:60] in said]
-    return {"solution": str(data.get("solution") or ""), "false": false, "missing": [str(m) for m in data.get("missing") or [] if m]}
+    # A part no words can be quoted for is missing, whatever the marker says of it.
+    unquoted = [str(p.get("part")) for p in data.get("asked") or [] if isinstance(p, dict) and p.get("part") and not _words(str(p.get("answered_by") or ""))]
+    return {"solution": str(data.get("solution") or ""), "false": false, "missing": [str(m) for m in data.get("missing") or [] if m] or unquoted}
 
 
 def media_router(connect, authorised, model_reply=None, model_reply_vision=None):
@@ -398,7 +424,8 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
                 "changes. Marks are lost once for a slip: later steps that follow correctly from it, or from an earlier Your Turn, are right. "
                 "Compare each line of working with the line above it, term by term with its sign, before calling it right. "
                 # Round 23's learner wrote "I worked (-2)^2 as -4 here", carried the -4 to a = -4, and was praised for correcting it.
-                "A first try the learner quotes and then puts right is no error, and the answer is correct when the rest is right. "
+                "A first try the learner quotes and then puts right is no error, and the answer is correct when the rest is right; so is a line "
+                "the learner doubts and reworks to the right value ('Hmm, I must have the sign wrong. Rechecking ...'). "
                 # Round 31's learner saw that a question's two values for one quantity clashed, and the feedback said nothing.
                 "When the learner says the question's numbers or the lesson do not agree, work both out and say plainly who is right; "
                 "when the question is at fault, say so. When the learner solves for a value that leaves the question impossible (such "
@@ -518,8 +545,18 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
 
         second = second_look()
         matches = same_values(final_values(second["solution"]), theirs) if second else {}
+        # A line the learner doubts straight afterwards, on the way to the right answer, is a first try, not a statement.
+        if second and agree and all(agree.values()):
+            text = payload["answer"]
+            second["false"] = [w for w in second["false"] if not ((at := text.find(w["learner"].strip()[:60])) >= 0
+                               and mathcheck._SECOND_TRY.search(text[at + len(w["learner"].strip()):][:200]))]
+        # The app's own recall question ("each rule or method you met, when to use it ...") names no part that can be left out.
+        if second and re.search(r"(?i)each rule or method you met", body.question):
+            second["missing"] = []
         # Two solutions worked without each other that both end somewhere else than the learner.
         both_differ = any(agree.get(k) is False and matches.get(k) is False for k in agree)
+        # The learner doubted a line, reworked it and reached what both solutions reach: round 32's was marked down for the first try.
+        reworked = bool(agree and all(agree.values()) and matches and all(matches.values()) and mathcheck._SECOND_TRY.search(payload["answer"]))
         dispute = ""
         if second and called_correct(reply) and second["false"]:
             dispute = ("Your feedback begins Correct, but a second marker tested each statement and found: "
@@ -527,14 +564,23 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
                                   for w in second["false"][:4])
                        + " Recompute each test. If any of these statements is false, rewrite the feedback starting with partly correct or "
                        "incorrect, name the statement in the learner's words and correct it. Keep Correct only if every one is right.")
+        # Round 32's debugging answer never said how to work under a time limit, which the question asked, and was praised for it.
+        elif second and called_correct(reply) and second["missing"]:
+            dispute = ("Your feedback begins Correct, but a second marker says the answer leaves out something the question asks for: "
+                       + "; ".join(m[:300] for m in second["missing"][:3]) + ". For each, quote the question's words that ask for it, then "
+                       "look for it in the answer in any wording, however brief. If the question does ask for it and the answer says "
+                       "nothing on it, rewrite the feedback starting with Partly correct, name what is left out, and never praise the "
+                       "answer for it. Keep Correct when the answer covers it in any words or the question does not ask for it.")
         # The second marker misses errors more often than it invents them (it passed "3x - 4 = 0 so 3x = -4", and f''(2) = 8/6 for
         # 8/8 on the way to a right answer), so finding nothing raises a mark only over a wrong hint, when the final values
         # match too, or in a recall answer.
         elif (second and verdict(reply) in ("partly correct", "incorrect") and not (second["false"] or second["missing"] or found)
-              and (wrong_hints and matches and all(matches.values())
+              and (wrong_hints and matches and all(matches.values()) or reworked
                    or re.search(r"(?i)without looking back|from memory|key ideas", body.question))):
             dispute = ("Your feedback faults the answer, but a second marker tested each statement and found none false and nothing "
-                       "asked for left out. Its solution: " + second["solution"][:1500] + " Recompute each fault you named. A hint in "
+                       "asked for left out. " + ("The learner doubted a line, reworked it and used the right value from there on: a slip put "
+                       "right in the working is not an error and never lowers the mark. " if reworked else "")
+                       + "Its solution: " + second["solution"][:1500] + " Recompute each fault you named. A hint in "
                        "the question that contradicts the question's own equation or data is the question's fault, never the "
                        "learner's, and an error in another Your Turn is not a fault here. If no fault is left, rewrite the feedback "
                        "starting with Correct (saying plainly if the question's hint is wrong); keep a fault only where the learner's "
@@ -555,6 +601,16 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
                 reply = (f"**Partly correct.**\n\n**What is wrong:** you wrote \"{wrong['learner'][:400]}\", which is not right."
                          + (f" It should be: {wrong['correct'][:600]}" if wrong["correct"] and not draft_feedback(wrong["correct"]) else "")
                          + "\n\n**Next step:** rework that step, then check everything that follows from it.")
+        # So is a part the second marker finds left out twice: told once, the marker decided "an assert stops at the first false
+        # check" was how to debug under a time limit, five times of five.
+        elif called_correct(reply) and second and second["missing"]:
+            again = second_look()
+            words = lambda s: set(re.findall(r"[a-z]{4,}", s.lower())) - {"explain", "describe", "explaining", "with", "that", "this", "your", "from", "what"}
+            both = [m for m in second["missing"] if any(len(words(m) & words(n)) >= 0.5 * max(1, min(len(words(m)), len(words(n))))
+                                                        for n in (again or {}).get("missing", []))]
+            if both and not draft_feedback(both[0]):
+                reply = ("**Partly correct.** What you wrote is right, but the question also asks for this, and your answer does not say it: "
+                         + "; ".join(m.strip().rstrip(".")[:300] for m in both[:2]) + ".\n\n**Next step:** add a sentence or two on it, using the lesson.")
         # Round 25's mechanics answer ended on the marker's own 1.82 x 10^3 m and was still called Incorrect.
         incorrect = re.match(r"\W*(?:your answer is\W*)?incorrect\b", reply, re.I)
         if incorrect and agree and all(agree.values()) and not found:
@@ -569,7 +625,7 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
         if start and named_fault(reply):
             reply = "**Partly correct.** " + re.sub(r"^[.!:*_]*\s*", "", reply[start.end():])
         # "$5x^{\\\\frac{1}{3}}$": a doubled backslash inside a line's maths is JSON escaping left in, not a new line.
-        reply = re.sub(r"(?<!\$)\$(?!\$)[^$\n]+\$", lambda m: re.sub(r"\\\\(?=[A-Za-z])", r"\\", m[0]), reply)
+        reply = without_leaks(undouble(reply))
         return {"feedback": reply.strip()[:20000], "notice": "AI feedback, not a verified mark."}
 
     @router.post("/answer-images", status_code=201)

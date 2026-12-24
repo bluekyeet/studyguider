@@ -1008,3 +1008,79 @@ def test_a_quiz_question_an_earlier_lesson_set_is_named_by_number():
     quiz = "## Hei Mahi\n1. Add 2 and 3.\n2. Solve $5x^2 - 13x - 6 = 0$.\n\n## Hei Mahi answers\n1. 5\n2. 3\n"
     issues = [i for i in repeat_issues(quiz, [quiz.split("\n\n")[0].replace("## Hei Mahi", "### Your Turn 1")]) if "in Hei Mahi" in i]
     assert issues and _quiz_numbers(quiz, issues) == {2}
+
+
+C_PROGRAM = "```c\n#include <assert.h>\n\nint main() {\n    int target = 3;\n    assert(target == 4);\n    return 0;\n}\n```\n"
+
+
+def test_line_numbers_are_set_to_the_line_the_code_is_on():
+    # Round 32 had one wrong in every programming lesson, though each was sent back for it.
+    from lesson_quality import fix_line_numbers
+    trace = C_PROGRAM + "- Line 3: `int target = 3;` sets it.\n- Line 4: The assert runs.\n- Line 5: `return 0;` ends it.\n"
+    fixed = fix_line_numbers(trace)
+    assert "Line 4: `int target" in fixed and "Line 5: The assert" in fixed and "Line 6: `return 0" in fixed and fix_line_numbers(fixed) == fixed
+    for message in ("Assertion failed: (target == 4), function main, file main.c, line 9.", "assertion failed: target == 4, file main.c, line 9",
+                    "a.out: main.c:9: main: Assertion `target == 4' failed."):
+        fixed = fix_line_numbers(C_PROGRAM + f"\n```text\n{message}\n```\nIt failed on line 9.\n")
+        assert "9" not in fixed.split("```text")[1] and "It failed on line 5." in fixed
+    # A fragment has no line 1, and a heading ends what is about the program.
+    fragment = "```c\nint main() {\n    assert(a == 1);\n}\n```\n```text\nAssertion failed: (a == 1), function main, file main.c, line 9.\n```\n"
+    assert fix_line_numbers(fragment) == fragment
+    after = C_PROGRAM + "\n### Next\nLine 2: `return 0;` and Line 3: `int target = 3;`\n"
+    assert fix_line_numbers(after) == after
+
+
+def test_leftovers_solved_formulae_and_exponential_words_are_tidied():
+    from lesson_quality import _tidy
+    assert _tidy("Use the power rule [1].\n\nThe point is $(1, 2)$ [1]\n\nTake `a[1]` or $x [1]$.") == "Use the power rule.\n\nThe point is $(1, 2)$\n\nTake `a[1]` or $x [1]$."
+    assert _tidy("**Search for values:** Sketch it.") == "Sketch it."
+    assert "rounding" not in _tidy("$T = 0.633$ s (general knowledge for rounding)")
+    turn = "### Your Turn 1\nSolve $4x - 7 = 17$.\nRelevant formulae: \n$4x - 7 = 17 \\implies 4x = 24 \\implies x = 6$.\n\n### Your Turn 2\nWhy?\n"
+    assert _tidy(turn) == "### Your Turn 1\nSolve $4x - 7 = 17$.\n\n### Your Turn 2\nWhy?\n"
+    rule = "### Your Turn 1\nSolve $(x - 1)(x + 2) = 0$.\nRelevant formulae: $AB = 0 \\implies A = 0$\n"
+    assert _tidy(rule) == rule
+    assert _tidy("An exponential curve increases or decreases at an accelerating rate.") == \
+        "An exponential curve increases faster and faster, or decreases more and more slowly."
+    assert "accelerating" in _tidy("The car's speed increases or decreases at an accelerating rate.")
+
+
+def test_an_earlier_lesson_is_blamed_only_for_what_it_says():
+    from lesson_quality import drop_false_blame
+    blame = "The last lesson said $(x + 4)^2$ moves the graph 4 units to the right. That was wrong: it moves left."
+    fixed = drop_false_blame(blame, ["$(x - 3)^2$ moves the graph 3 units to the right."])
+    assert fixed == "It is easy to think that $(x + 4)^2$ moves the graph 4 units to the right. That is not right: it moves left."
+    assert drop_false_blame(blame, ["Here $(x + 4)^2$ moves the graph 4 units to the right."]) == blame
+
+
+def test_a_question_a_lesson_explained_is_answered():
+    from lesson_quality import already_answered
+    question = "Why is -5 times -2 positive and not negative? I keep getting the sign wrong."
+    answer = ("You asked why $-5 \\times -2$ is positive. A negative times a negative is positive because taking the opposite twice brings you back: "
+              "$-5 \\times 0 = 0$ needs $-10 + 10$, so the sign must be positive.")
+    assert already_answered(question, ["# Lesson\n\n" + answer])
+    assert not already_answered(question, ["Expand $-5(3x - 2)$ by multiplying each term by the number outside the bracket, one at a time."])
+    assert not already_answered(question, [question])
+
+
+def test_a_formula_rearranged_again_and_a_quiz_question_worked_again_are_named():
+    from lesson_quality import _quiz_numbers
+    old = "### Worked Example 4: Rearranging\nRearrange the formula $v^2 = u^2 + 2as$ to make $u$ the subject.\n"
+    assert any("an earlier lesson already did" in i for i in repeat_issues(old.replace("4", "3"), [old]))
+    assert not repeat_issues(old.replace("$u$", "$s$"), [old])
+    lesson = ("## Hei Mahi\n1. Add 2 and 3.\n2. Evaluate $v = u + at$ when $u = 3$, $a = 4$, and $t = 5$.\n\n## Hei Mahi answers\n1. 5\n2. 23\n\n"
+              "### Worked Example 1: Substituting\nFind $v$ from $v = u + at$ when $u = 3$, $a = 4$ and $t = 5$.\n- Step 1: Put them in.\n")
+    issues = [i for i in practice_issues(lesson) if "worked again" in i]
+    assert issues and _quiz_numbers(lesson, issues) == {2}
+    assert not [i for i in practice_issues(lesson.replace("$t = 5$.\n-", "$t = 6$.\n-")) if "worked again" in i]
+
+
+def test_a_mended_example_may_change_its_title_and_a_dropped_one_leaves_the_goal():
+    from lesson_quality import _mend_sections, _trim_goal
+    lesson = "### Worked Example 1: Stock levels\nWork out 2 + 2 by adding the two numbers. $2 + 2 = 5$ is the total here.\n\n### Next\nMore.\n"
+    new = "### Worked Example 1: Adding\nWork out 2 + 2 by adding the two numbers. $2 + 2 = 4$ is the total here."
+    mended, names = _mend_sections(lesson, (), (), lambda t: [], [], lambda *a, **k: new)
+    assert mended.startswith(new) and names == ["Worked Example 1: Adding"]
+    goal = "## Learning goal\n- Draw lines.\n- Draw power functions.\n\n## Hei Mahi\n1. Why?\n"
+    cut = "## Learning goal\n- Draw lines."
+    assert _trim_goal(goal, ["Power functions"], lambda *a, **k: cut) == cut + "\n\n## Hei Mahi\n1. Why?\n"
+    assert _trim_goal(goal, ["Power functions"], lambda *a, **k: "No change.") == goal

@@ -271,3 +271,10 @@ def test_questions_that_dispute_a_value_are_recognised():
         assert _DISPUTE.search(q), q
     for q in ("Why does the mass cancel out in the hoop question?", "What does 'in phase' actually mean for the bumps?"):
         assert not _DISPUTE.search(q), q
+
+
+def test_doubled_backslashes_are_undone_but_rows_keep_theirs():
+    from explain import tidy_reply
+    assert tidy_reply(r"So $\\frac{dx}{dt} = 2$ and $$\\sqrt{-4}$$") == r"So $\frac{dx}{dt} = 2$ and $$\sqrt{-4}$$"
+    for kept in (r"$$\begin{aligned}a &= 1\\b &= 2\end{aligned}$$", r"$$x = 1\\y = 2$$", r"$\frac{1}{2}$"):
+        assert tidy_reply(kept) == kept
