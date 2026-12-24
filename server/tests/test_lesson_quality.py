@@ -928,3 +928,83 @@ def test_a_your_turn_on_a_worked_examples_function_is_a_copy():
 def test_double_escaped_money_is_mended():
     from lesson_quality import _tidy
     assert _tidy("## One\nA fee of $\\\\$40$ plus $\\\\$15$ a day.") == "## One\nA fee of $\\$40$ plus $\\$15$ a day."
+
+
+# Round 31's copies, which its review passed: (worked example, Your Turn).
+COPIES = {
+    'flywheel': ('A solid uniform disc used as a flywheel has mass $M = 0.400 \\, \\text{kg}$ and radius $r = 0.110 \\, \\text{m}$ (rotational inertia $I = \\frac{1}{2}Mr^2 = 0.5 \\times 0.400 \\times 0.110^2 = 0.00242 \\, \\text{kg m}^2$). A light cup and hanging mass of total mass $m = 0.0460 \\, \\text{kg}$ are attached to the string wrapped around this flywheel. The cup and ball start from rest, fall through a distance of $0.750 \\, \\text{m}$, and accelerate downwards at a constant rate of $a = 1.83 \\, \\text{m s}^{-2}$. Given that the angular acceleration of the flywheel is $\\alpha = 16.6 \\, \\text{rad s}^{-2}$, calculate the rotational inertia of the flywheel. Begin your answer by calculating the force causing the flywheel to accelerate (the tension in the string).\n\nStep 1: Calculate the tension force $T$ in the string using $T = m(g - a)$.\n$$\\text{Search: } T = 0.0460 \\times (9.81 - 1.83) = 0.0460 \\times 7.',
+        'A solid disc flywheel of mass $M = 0.400 \\, \\text{kg}$ and radius $r = 0.110 \\, \\text{m}$ ($I = \\frac{1}{2}Mr^2 = 0.00242 \\, \\text{kg m}^2$) has a light cup and attached mass of $m = 0.0460 \\, \\text{kg}$ wound around it. The system is released from rest and accelerates downwards, producing an angular acceleration of $\\alpha = 16.6 \\, \\text{rad s}^{-2}$ in the flywheel while the mass accelerates downwards at $a = 1.83 \\, \\text{m s}^{-2}$. Calculate the tension force in the string, the torque exerted on the flywheel, and the rotational inertia of the flywheel. A complete response must include the tension equation $T = m(g - a)$, the torque equation $\\tau = Tr$, the rotational inertia formula $I = \\frac{\\tau}{\\alpha}$, step-by-step working, and final numerical values with correct SI units.'),
+    'crate': ("A crate has a mass of $m = 85.0 \\, \\text{kg}$ on Earth. Explain whether its mass and weight would change if it were transported to the Moon, and calculate its weight on the Moon given that the Moon's gravitational field strength is $g_{\\text{moon}} = 1.62 \\, \\text{N kg}^{-1}$.\n\n1. Identify the given values: mass $m = 85.0 \\, \\text{kg}$, Earth gravitational field strength $g = 9.81 \\, \\text{N kg}^{-1}$, and Moon gravitational field strength $g_{\\text{moon}} = 1.62 \\, \\text{N kg}^{-1}$.\n2. Apply the definition of mass: Mass is the quantity of matter in an object and is the same on Earth, on the Moon, or in outer space. Therefore, the mass remains $85.0 \\, \\text{kg}$.\n3. Apply the definition of weight: Weight is the force exerted on a mass by surrounding masses and depends on the gravitational environment. Therefore, the weight will change.\n4. State the formula for weight: $W = mg$.\n5.",
+        "Calculate the weight of a crate with a mass of $m = 85.0 \\, \\text{kg}$ resting on the Earth's surface, and explain whether its mass and weight would change if it were transported to the Moon. Include relevant formulas, substituted values, units, and a full justification in your answer.\n\nRelevant formulae: $W = mg$, where $W$ is weight ($\\text{N}$), $m$ is mass ($\\text{kg}$), and $g = 9.81 \\, \\text{N kg}^{-1}$ is the acceleration due to gravity."),
+    'pendulum': ('Rearrange the formula $T = 2\\pi \\sqrt{\\frac{l}{g}}$ to make $l$ the subject.\nStep 1: Divide both sides by $2\\pi$ to isolate the square root term: $\\frac{T}{2\\pi} = \\sqrt{\\frac{l}{g}}$.\nStep 2: Square both sides to eliminate the square root: $\\left(\\frac{T}{2\\pi}\\right)^2 = \\frac{l}{g}$, which expands to $\\frac{T^2}{4\\pi^2} = \\frac{l}{g}$.\nStep 3: Multiply both sides by $g$ to isolate $l$: $l = \\frac{gT^2}{4\\pi^2}$.\nFinal answer: $l = \\frac{gT^2}{4\\pi^2}$',
+        'Rearranging the formula $T = 2\\pi \\sqrt{\\frac{l}{g}}$ to make $l$ the subject, showing each inverse operation step clearly in order. State the final rearranged formula for $l$.\nRelevant formulae:\n$T = 2\\pi \\sqrt{\\frac{l}{g}}$\nwhere $T$ = period ($s$), $l$ = length ($m$), and $g$ = acceleration due to gravity ($m s^{-2}$).'),
+    'cubic': ("Find the coordinates and nature of the stationary point of the curve given by $f(x) = x^3 - 6x^2 + 9x + 2$.\n\n**Step 1: Find the first derivative $f'(x)$.**\n$$f'(x) = 3x^2 - 12x + 9$$\n\n**Step 2: Set $f'(x) = 0$ to find critical values.**\n$$3x^2 - 12x + 9 = 0$$\nDivide by 3:\n$$x^2 - 4x + 3 = 0$$\nFactorise:\n$$(x - 1)(x - 3) = 0$$\nSolving gives:\n$$x = 1 \\quad \\text{and} \\quad x = 3$$\n\n**Step 3: Find the second derivative $f''(x)$.**\n$$f''(x) = 6x - 12$$\n\n**Step 4: Evaluate the second derivative at each critical value.**\n- For $x = 1$:\n  $$f''(1) = 6(1) - 12 = -6$$\n  Since $-6 < 0$, $x = 1$ is a **local maximum**.\n- For $x = 3$:\n  $$f''(3) = 6(3) - 12 = 6$$\n  Since $6 > 0$, $x = 3$ is a **local minimum**.\n\n**Step 5: Find corresponding $y$-coordinates.",
+        "Consider the curve given by $f(x) = x^3 - 6x^2 + 9x - 4$. Find all values of $x$ where stationary points occur, and use the second derivative test to classify each stationary point as a local maximum or a local minimum. A full answer includes the first derivative equation set to zero, all critical $x$-values, the second derivative expression, and the evaluated second derivative at each critical point with its classification.\nRelevant formulae: $\\frac{d}{dx}(ax^n) = anx^{n-1}$, $f''(x) = \\frac{d}{dx}[f'(x)]$"),
+}
+
+
+def with_problem(example, turn):
+    return plain_lesson([example]).replace("Question 1.", turn)
+
+
+def test_a_copied_problem_is_found_whatever_was_reworded():
+    for name, (example, turn) in COPIES.items():
+        assert any(i.startswith("Your Turn 1 ") for i in practice_issues(with_problem(example, turn))), name
+    # New values, another letter or another curve is the practice a Your Turn should be.
+    example, turn = COPIES["flywheel"]
+    fresh = turn.replace("0.400", "0.650").replace("0.110", "0.140").replace("0.0460", "0.0720").replace("1.83", "1.52").replace("16.6", "10.9").replace("0.00242", "0.00637")
+    assert not practice_issues(with_problem(example, fresh))
+    example, turn = COPIES["pendulum"]
+    assert not practice_issues(with_problem(example, turn.replace("make $l$ the", "make $g$ the")))
+    example, turn = COPIES["cubic"]
+    assert not practice_issues(with_problem(example, turn.replace("6x^2 + 9x", "9x^2 + 24x")))
+    # Round 28 used h = 0.001 for a new function at a new point.
+    assert not practice_issues(with_problem("Verify the derivative of $f(x) = 2x^3$ at $x = 2$ using a small increment $h = 0.001$.",
+                                            "Verify the derivative of $f(x) = x^2$ at $x = 4$ using a small increment $h = 0.001$."))
+
+
+JAVA = """import java.util.Arrays;
+public class %s {
+    public static int divide(int a, int b) {
+        try { return a / b; } catch (ArithmeticException e) { return 0; }
+    }
+    public static void main(String[] args) { System.out.println(divide(10, 2)); }
+}"""
+
+
+def test_a_program_copied_from_an_example_after_the_first_your_turn_is_found():
+    lesson = plain_lesson(["Add."])
+    lesson = lesson.replace("Question 2.", "What does this print?\n```java\n" + JAVA.split("\n", 1)[1] % "SafeDivision" + "\n```")
+    lesson = lesson.replace("### Your Turn 2", "### Worked Example 2: Dividing\n```java\n" + JAVA % "SafeDivisionWorked" + "\n```\n### Your Turn 2")
+    assert any(i.startswith("Your Turn 2's program") for i in practice_issues(lesson))
+    # The same shape with a sum for a product is another program.
+    assert not any(i.startswith("Your Turn 2's program") for i in practice_issues(lesson.replace("a / b; } catch (ArithmeticException e) { return 0; }\n    }\n    public static void main(String[] args) { System.out.println(divide(10, 2)); }\n}\n```\n### Your Turn 2", "a * b + a - b * 7; } finally { int done = a; }\n    }\n    public static void main(String[] args) { System.out.println(divide(3, 9)); }\n}\n```\n### Your Turn 2")))
+
+
+def test_leftover_search_labels_and_stray_stars_go():
+    from lesson_quality import _tidy
+    assert _tidy(r"$$\text{Search: } T = 0.0460 \times 7.98$$") == r"$$T = 0.0460 \times 7.98$$"
+    assert _tidy("Output: 3\n\n**\n\n**Next** step.\n") == "Output: 3\n\n\n**Next** step.\n"
+
+
+def flagged_model(second):
+    def model(name, messages, task):
+        if "still there, after it was corrected" in messages[0]["content"]:
+            return second
+        return '{"pass": false, "issues": ["Your Turn 1 gives its answer away."]}' if task == "lesson-review" else messages[1]["content"] and synthetic_lesson()
+    return model
+
+
+def test_a_flag_is_cleared_only_when_a_second_look_finds_the_faults_gone():
+    # Four of round 31's eight flags were for faults already mended or for taste.
+    gone = '{"faults": [{"fault": 1, "now": "gone", "test": "", "still_wrong": false}]}'
+    assert review_and_revise(synthetic_lesson(), {}, flagged_model(gone))[2] == "passed"
+    for second in (gone.replace("false", "true"), '{"faults": []}', "no json"):
+        assert review_and_revise(synthetic_lesson(), {}, flagged_model(second))[2] == "flagged"
+
+
+def test_a_quiz_question_an_earlier_lesson_set_is_named_by_number():
+    from lesson_quality import _quiz_numbers
+    quiz = "## Hei Mahi\n1. Add 2 and 3.\n2. Solve $5x^2 - 13x - 6 = 0$.\n\n## Hei Mahi answers\n1. 5\n2. 3\n"
+    issues = [i for i in repeat_issues(quiz, [quiz.split("\n\n")[0].replace("## Hei Mahi", "### Your Turn 1")]) if "in Hei Mahi" in i]
+    assert issues and _quiz_numbers(quiz, issues) == {2}

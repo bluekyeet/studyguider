@@ -219,6 +219,8 @@ def create_lesson_tables(db):
         id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
         lesson_id bigint NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
         question text NOT NULL, asked_at timestamptz NOT NULL DEFAULT now())""")
+    # The tutor's checked reply, so a later reply and the next lesson agree with it.
+    db.execute("ALTER TABLE lesson_questions ADD COLUMN IF NOT EXISTS reply text")
     # One row per client-supplied Idempotency-Key so a retried manual request cannot save a second lesson.
     db.execute("""CREATE TABLE IF NOT EXISTS lesson_requests (
         request_key text PRIMARY KEY CHECK (length(request_key) BETWEEN 8 AND 128),
@@ -500,8 +502,9 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
             answers = db.execute("""SELECT a.question, a.answer, a.feedback FROM lesson_answers a
                 JOIN lessons l ON l.id = a.lesson_id WHERE l.topic_id = %s
                 ORDER BY a.updated_at DESC LIMIT 20""", (topic_id,)).fetchall()
-            asked = db.execute("""SELECT q.question, q.lesson_id FROM lesson_questions q JOIN lessons l ON l.id = q.lesson_id
+            asked = db.execute("""SELECT q.question, q.lesson_id, q.reply FROM lesson_questions q JOIN lessons l ON l.id = q.lesson_id
                 WHERE l.topic_id = %s ORDER BY q.asked_at DESC, q.id DESC LIMIT 12""", (topic_id,)).fetchall()
+        replies = [{"question": r[0], "reply": r[2][:1500]} for r in asked if len(r) > 2 and r[2] and r[1] == asked[0][1]]
         review_focus = [{"question": row[0][:1000], "concept": row[1], "predicted_recall": row[2],
                          "due_date": str(row[3])} for row in review_rows]
         evidence = {"sources": sources, "standards": standards, **({"exam_questions": exams} if exams else {})}
@@ -619,6 +622,12 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
                        # either, while asks an earlier lesson had answered were taught again.
                        "general knowledge. Teach the newest lesson's questions first and name each one where you teach it; "
                        "do not explain again a question an earlier lesson already answered. "
+                       # Round 31's learner saw that day 3 was wrong about t = 0, the tutor agreed, and day 4 talked of "domain
+                       # constraints" without saying so.
+                       "tutor_replies are what the tutor answered: work each out again yourself before relying on it. When a question "
+                       "or reply shows that an earlier lesson was wrong, say so plainly in one sentence (\"The last lesson said ... "
+                       "That was wrong: ...\"), give the right result with its reason, and use it in this lesson; never answer such a "
+                       "question with general advice. Quote the numbers of a question exactly as the learner gave them. "
                        # Round 26's algebra wrote "Let us answer the learner question about ..." and answered a square-root
                        # question in an aside to its simultaneous equations.
                        "Speak to the learner as you (\"You asked how ...\"), never of 'the learner question' or 'the "
@@ -643,7 +652,8 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
                  "earlier_lessons": [lesson_recap(r[0], 1200) for r in shown[1:]] if previous and not from_beginning else [],
                  "learner_strengths": [{"concept": r[0], "correct_answers": r[1]} for r in strengths],
                 "learner_answers": [{"question": r[0][:2000], "answer": r[1][:4000], "feedback": r[2][:4000]} for r in answers],
-                **({"learner_questions": [r[0] for r in asked]} if asked else {}), "teaching_style": style,
+                **({"learner_questions": [r[0] for r in asked]} if asked else {}),
+                **({"tutor_replies": replies} if replies else {}), "teaching_style": style,
                 "learning_topic": {"goal": brief["goal"], "lessons_completed": done, "this_is_stage": stage, "phase": brief["phase"],
                            "assessment": brief["assessment"], "outcomes": brief["outcomes"], "other_topics": brief["other_topics"]}},
                 ensure_ascii=False)},

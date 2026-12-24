@@ -482,3 +482,26 @@ def test_a_sentence_ending_in_a_number_is_a_statement_of_its_own():
     assert statements("In it a is the starting value when t = 0. Differences come next. It is 24. Then stop.") == [
         "In it a is the starting value when t = 0.", "Differences come next.", "It is 24.", "Then stop."]
     assert statements("1. Divide by 2\n2. Add 3") == ["1. Divide by 2", "2. Add 3"]
+
+
+def test_one_slip_the_code_found_in_a_right_method_is_partly_correct_and_escapes_are_undone():
+    # Round 31's algebra Your Turn 4, and the "$5x^{\\\\frac{1}{3}}$" in its differentiation feedback.
+    said = ("Incorrect.\n\n**What is right:** Multiplying the powers gives $x^{\\\\cdot 12}$, as it should.\n\n**What is missing or wrong:** "
+            "$3^3 = 27$, not 9.\n\n**Next step:** Work $3^3$ again.")
+    ask = lambda reply, answer: client(Images(), model_reply=lambda *a, **k: reply).post(
+        "/lessons/1/check", json={"question": "Simplify $(3x^4)^3$.", "answer": answer}).json()["feedback"]
+    got = ask(said, "x^(4 x 3) = x^12.\n3^3 = 3 x 3 = 9.\nSo 9x^12.")
+    assert got.startswith("**Partly correct.**") and "$x^{\\cdot 12}$" in got
+    nothing = said.replace("Multiplying the powers gives $x^{\\\\cdot 12}$, as it should.", "Nothing in the method is right here.")
+    assert ask(nothing, "3^3 = 3 x 3 = 9.").startswith("Incorrect")
+
+
+def test_a_learner_who_says_the_numbers_clash_is_answered():
+    seen = []
+    def reply(model, messages, task):
+        seen.append(messages[1]["content"])
+        return "Correct. Well done."
+    api = client(Images(), model_reply=reply)
+    api.post("/lessons/1/check", json={"question": "Find I.", "answer": "I = 0.00668, but I could not make the two numbers agree."})
+    api.post("/lessons/1/check", json={"question": "Find I.", "answer": "I = 0.00242, which agrees with the formula."})
+    assert "learner_doubt" in seen[0] and "learner_doubt" not in seen[-1]

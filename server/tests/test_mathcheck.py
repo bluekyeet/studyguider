@@ -475,3 +475,37 @@ def test_a_derivative_named_dy_dx_is_checked_against_f_of_x():
     q = "Find the derivative of $f(x) = \\frac{x^2 - 4}{2x + 1}$."
     assert answer_problems(q, "So dy/dx = (2x^2 + 2x - 4)/(2x + 1)^2.")
     assert not answer_problems(q, "So dy/dx = (2x^2 + 2x + 8)/(2x + 1)^2.")
+
+
+def test_a_slip_the_learner_puts_right_and_a_line_labelled_wrong_are_not_errors():
+    # Round 31 marked a right answer Incorrect for its first sentence, and flagged a lesson for its own "Wrong:" line.
+    assert mathcheck.answer_problems("", "First I wrote (3t)^2 = 3t^2, but the 3 has to be squared as well, so (3t)^2 = 9t^2.") == []
+    assert mathcheck.answer_problems("", "I squared it: (3t)^2 = 3t^2, so x = 3t^2 - 1.")
+    line = "* **%s** Assuming a negative exponent gives a negative number, such as writing $16^{-0.5} = -0.25$.\n  **Correction:** $16^{-0.5} = %s$."
+    assert mathcheck.issues(line % ("Wrong:", "0.25")) == []
+    assert mathcheck.issues(line % ("Wrong:", "0.5")) and mathcheck.issues(line % ("Remember:", "0.25"))
+
+
+def test_a_gradient_that_keeps_its_sign_is_not_a_minimum():
+    wrong = ("Because the first derivative does not change sign (it does not go from positive to negative or vice versa), $t = 0$ is a "
+             "local minimum rather than a stationary point of inflection.")
+    assert "inflection" in mathcheck.issues(wrong)[0]
+    assert mathcheck.issues(r"For a stationary point of inflection, we require $\frac{dy}{dx} = 0$ and $\frac{d^2y}{dx^2} = 0$ with a change in sign of $\frac{dy}{dx}$.")
+    # The tutor, asked about it: one reply in six.
+    assert mathcheck.issues(r"Because $\frac{dy}{dx}$ is positive on both sides of zero, the curve flattens out but continues rising upwards, forming a local minimum.")
+    assert not mathcheck.issues(r"Because $\frac{dy}{dx}$ is positive on both sides of zero, this is not a local minimum.")
+    assert mathcheck.issues("For a stationary point of inflection, the first derivative must be zero and it must change sign.")
+    for right in ("For a stationary point of inflection the first derivative must not change sign.",
+                  "At a point of inflection the first derivative must be zero and the second derivative must change sign.",
+                  "Since $f'(x)$ does not change sign, the point is not a local maximum or minimum.",
+                  "Since the derivative does not change sign, $(1, 1)$ is a stationary point of inflection, not a local minimum.",
+                  "The gradient changes sign from negative to positive, so it is a local minimum.",
+                  "If the gradient does not change sign there is no maximum."):
+        assert mathcheck.issues(right) == [], right
+
+
+def test_the_value_an_equation_is_said_to_give_is_solved():
+    assert "a = -1" in mathcheck.issues("simplifies to $-2.5 - 2.5a = 0$, leading correctly to $a = 1$.")[0]
+    for right in ("$-2.5 - 2.5a = 0$, leading to $a = -1$.", "$x^2 = 9$, so $x = 3$.", "$3x = 1$, so $x = 0.33$.",
+                  "$2x + y = 5$, so $x = 1$ when $y = 3$.", "$2x + 1 = 0$ gives $x = -\\frac{1}{2}$."):
+        assert mathcheck.issues(right) == [], right

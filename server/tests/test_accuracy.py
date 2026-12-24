@@ -43,8 +43,9 @@ def test_each_section_gets_its_own_check_and_the_quiz_goes_with_its_answers():
     assert parts["Worked Example 1: Classifying a stationary point"][0] is accuracy.WORKED
     assert parts["Hei Mahi answers"][0] is accuracy.QUIZ and "State the concavity" in parts["Hei Mahi answers"][1]["quiz"]
     assert parts["Stationary points"][0] is accuracy.STATEMENTS
-    # Common mistakes quotes wrong lines on purpose.
-    assert not {"Learning goal", "Common mistakes", "Hei Mahi"} & set(parts)
+    # Common mistakes quotes wrong lines on purpose, so it goes whole and only its corrections are tested.
+    assert parts["Common mistakes"][0] is accuracy.MISTAKES
+    assert not {"Learning goal", "Hei Mahi"} & set(parts)
 
 
 def test_a_failed_check_is_a_fault_even_when_the_rest_is_right():
@@ -71,7 +72,7 @@ def test_unchanged_sections_are_not_paid_for_twice_and_threads_keep_the_account(
     accuracy.lesson_faults(LESSON, model, seen)
     first = len(calls)
     accuracy.lesson_faults(LESSON.replace("x - \\frac", "x + \\frac"), model, seen)
-    assert first == 5 and len(calls) == 6      # the quiz is worked once without its answers and set(calls) == {"u7"}
+    assert first == 6 and len(calls) == 7      # the quiz is worked once without its answers and set(calls) == {"u7"}
 
 
 def test_a_check_that_cannot_run_or_be_read_finds_nothing():
@@ -226,3 +227,26 @@ def test_a_parameter_that_leaves_no_real_roots_is_a_fault():
     said = lambda text: lambda *a, **k: json.dumps({"solution": text, "checks": [], "problem": ""})
     assert "no real roots" in accuracy._ask(said("m = 3, so $6x^2 + 2 = 0$."), accuracy.TURN, {"question": question})[0]
     assert accuracy._ask(said("m = 3, so $6x^2 - 2 = 0$."), accuracy.TURN, {"question": question}) == []
+
+
+def test_a_false_factor_is_proved_in_code():
+    # Round 31's quiz: the factor is 2x - 3. The checker passed the rewrite that kept it.
+    quiz = ("## Hei Mahi\n1. What is 3 x 4?\n2. Find the fully factorised form of the cubic expression $2x^3 - 5x^2 - x + 6$ given that $(%s)$ is a factor.\n"
+            "\n## Hei Mahi answers\n1. 12\n2. $(2x - 3)(x - 2)(x + 1)$: equating coefficients.")
+    found = accuracy.proved_faults({"quiz": quiz % "2x - 1"})
+    assert found and found[0].startswith("Hei Mahi 2:") and "4.5" in found[0]
+    assert accuracy.proved_faults({"quiz": quiz % "2x - 3"}) == accuracy.proved_faults({"quiz": quiz % "x + 1"}) == []
+    assert accuracy.proved_faults({"question": "Find k given that $(x - 2)$ is a factor of $x^3 + kx + 4$."}) == []
+
+
+def test_every_wrong_quiz_answer_is_reported():
+    model = lambda *a, **k: json.dumps({"checks": [{"check": "2, wrong", "passed": False}, {"check": "3, wrong", "passed": False}], "problem": "Two are wrong."})
+    assert [f for _, f, _ in accuracy.lesson_faults("## Hei Mahi\n1. A?\n\n## Hei Mahi answers\n1. a", model)] == [
+        "Two are wrong. Failed check: 2, wrong", "Failed check: 3, wrong"]
+
+
+def test_a_correction_the_passage_already_makes_is_not_a_fault_and_recall_is_not_solved():
+    said = {"statements": [{"said": "$\\frac{1}{2} - 1 = -\\frac{1}{2}$.", "test": "", "true": False, "correct": "$-\\frac{1}{2}$"}]}
+    assert accuracy._ask(lambda *a, **k: json.dumps(said), accuracy.STATEMENTS, {}) == []
+    recall = "### Your Turn 4\nWithout looking back at your notes, write down the key ideas of this lesson, each with one example of your own."
+    assert accuracy.sections(recall) == []

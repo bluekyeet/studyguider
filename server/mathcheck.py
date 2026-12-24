@@ -225,7 +225,59 @@ def arithmetic_problems(text):
                     continue
             if not _close(computed, other, sign == "≈", _input_slack(expression, computed, result) if other is result else 0.0):
                 problems.append({"claim": f"{expression} {sign} {result}", "computed": round(computed, 6), "stated": evaluate(other)})
-    return problems + carried_problems(text) + substitution_problems(text) + derivative_problems(text) + factor_problems(text) + simplify_problems(text) + quiz_problems(text) + unit_problems(text) + sign_problems(text) + chain_problems(text) + expand_problems(text) + power_problems(text) + rearrange_problems(text) + combine_problems(text)
+    return problems + carried_problems(text) + substitution_problems(text) + derivative_problems(text) + factor_problems(text) + simplify_problems(text) + quiz_problems(text) + unit_problems(text) + sign_problems(text) + chain_problems(text) + expand_problems(text) + power_problems(text) + rearrange_problems(text) + combine_problems(text) + nature_problems(text) + result_problems(text)
+
+
+_SAME_SIGN = (r"(?:(?:does|do|did)(?: not|n't|n’t) change sign|no (?:sign change|change (?:in|of) sign)|(?:has|have|is|are|keeps?) the same sign on (?:both|each) sides?|"
+              r"(?:gradient|derivative|\\frac\{dy\}\{dx\}|f'\(\w\))\S*[^.\n]{0,40}?\b(?:is|stays?|remains?) (?:positive|negative) on (?:both|either) sides?)")
+
+
+def nature_problems(text):
+    """A stationary point called a maximum or minimum because the gradient keeps its sign, which makes it an inflection. Round
+    31's differentiation said "Because the first derivative does not change sign ..., t = 0 is a local minimum rather than a
+    stationary point of inflection"; the checking model worked both signs out as positive and agreed four times out of four."""
+    problems = []
+    for sentence in re.split(r"(?<=[a-z)$])[.!?](?=\s|$)|\n", text or ""):
+        if re.search(r"(?i)mistake|\bwrong|incorrect|\berror|second derivative|f''|d\^2|\bif\b|\?", sentence):
+            continue
+        found = re.search(r"(?i)" + _SAME_SIGN + r".*?\b(?:is|has|have|gives|means|makes it|making it|forms|forming|must be)\s+(?:therefore |only |clearly )?(?:an? |the )?(?:local |relative )?(minimum|maximum|turning point)\b", sentence)
+        if found and not re.search(r"(?i)\b(?:not|never|neither|nor|no)\s+(?:an? |the )?(?:local )?$", sentence[:found.start(1)]):
+            problems.append({"claim": sentence.strip()[-160:], "computed": None, "stated": None,
+                             "message": f"The working calls a stationary point a {found[1]} because the gradient does not change sign there. "
+                                        "A maximum or minimum needs a change of sign; the same sign on both sides makes it a "
+                                        "stationary point of inflection."})
+    # The same example's rule: "For a stationary point of inflection, we require ... with a change in sign of $\\frac{dy}{dx}$".
+    for found in re.finditer(r"(?i)point of inflection[^.\n]{0,120}\b(?:with|and) a (?:change (?:in|of) sign|sign change) (?:of|in) "
+                             r"\$(?:\\frac\{dy\}\{dx\}|f'\(x\)|y')\$", text or ""):
+        problems.append({"claim": found[0], "computed": None, "stated": None,
+                         "message": "The working says a stationary point of inflection needs the first derivative to change sign. It needs "
+                                    "the first derivative to keep its sign; the second derivative is the one that changes."})
+    # And the tutor, asked about it: "For a stationary point of inflection, the first derivative must be zero and it must change sign".
+    for found in re.finditer(r"(?i)point of inflection[^.;\n]{0,40}\bfirst derivative (?:must|has to|needs to)\b(?:(?!second|not)[^.;\n]){0,60}\bchange sign\b", text or ""):
+        problems.append({"claim": found[0], "computed": None, "stated": None,
+                         "message": "The working says the first derivative must change sign at a stationary point of inflection. It must keep "
+                                    "its sign there; a change of sign makes a maximum or minimum."})
+    return problems
+
+
+def result_problems(text):
+    """A linear equation and the value a sentence says it gives: round 31's correction of a common mistake said "$-2.5 - 2.5a = 0$,
+    leading correctly to $a = 1$"."""
+    problems = []
+    for found in re.finditer(r"\$([^$=\n]+)=([^$=\n]+)\$[^$.;\n]{0,24}\b(?:gives|giving|gave|leads|leading|leads?|so|therefore|hence|thus)\b[^$.;\n]{0,20}"
+                             r"\$([A-Za-z])\s*=\s*(-?[^$=\n]{1,20})\$(?!\s*(?:or|and|,)\s*\$)", text or ""):
+        left, right, letter, stated = (part.strip() for part in found.groups())
+        value, tree = evaluate(plain(stated)), _in_one_letter(f"({left})-({right})")
+        if value is None or not tree or tree[0] is None or tree[1] != letter or re.fullmatch(r"[A-Za-z]", left):
+            continue
+        at = [_at(tree[0], x) for x in (0.0, 1.0, 2.0, 3.0)]
+        if None in at or abs(slope := at[1] - at[0]) < 1e-9 or any(abs(at[0] + slope * n - v) > 1e-9 * max(1.0, abs(v)) for n, v in enumerate(at)):
+            continue
+        root = -at[0] / slope
+        if not _close(root, plain(stated).strip(), True) and abs(root - value) > 0.01 * max(1.0, abs(root)):
+            problems.append({"claim": f"{letter} = {stated}", "computed": None, "stated": None,
+                             "message": f"${left} = {right}$ gives ${letter} = {_number(root)}$, not ${letter} = {stated}$."})
+    return problems
 
 
 def carried_problems(text):
@@ -823,7 +875,8 @@ def quiz_problems(text):
         if not part or not item:
             continue
         maths = re.findall(r"\$\$?([^$]+)\$", item.group(2))
-        if part == "questions" and re.match(r"(?i)\W*(?:expand|simplify|factori[sz]e)\b", item.group(2)) and maths and "=" not in maths[0]:
+        if part == "questions" and re.match(
+                r"(?i)\W*(?:expand|simplify|factori[sz]e|(?:find|write|give|state)\b[^$]{0,40}\bfactori[sz]ed form)\b", item.group(2)) and maths and "=" not in maths[0]:
             tree = function_of_x(maths[0])
             if tree:
                 asked[item.group(1)] = (tree, maths[0].strip())
@@ -966,7 +1019,10 @@ def answer_problems(question, answer):
     for hint in factor_problems(question):
         question = question.replace(hint["claim"], "")
     kept = "\n".join(line for line in (answer or "").splitlines()
-                     if not re.search(r"(?i)mistake|\bwrong|incorrect|\berror|instead of|first wrote|at first|\bslip", line))
+                     if not re.search(r"(?i)mistake|\bwrong|incorrect|\berror|instead of|first wrote|at first|\bslip|"
+                                      # Round 31's learner wrote "First I wrote (3t)^2 = 3t^2, but the 3 has to be squared as well".
+                                      r"\b(?:first|initially|originally),? (?:i|my)\b|\bi (?:initially|originally|nearly|almost) (?:wrote|put|had|got|said|thought)\b|"
+                                      r"\bi (?:wrote|put|had|got)\b[^.\n]*\bbut\b[^.\n]*\b(?:should|has to|have to|needs? to|must)\b", line))
     typed = typed_maths(kept)
     problems = arithmetic_problems((question or "") + "\n" + typed) + solve_problems((question or "") + "\n" + typed)
     problems += stationary_problems(typed) + bracket_problems(typed)
@@ -1008,6 +1064,8 @@ def _number(value):
 def issues(text):
     """Arithmetic problems as review issues for a writer, in the reviewer's form."""
     # "**Mistake:** ... such as writing $-6 \\times -3 = -18$. **Correction:** ..." shows the wrong sum on purpose.
+    # Round 31's l2algebra was flagged for "**Wrong:** ... writing $16^{-0.5} = -0.25$", labelled as the slip to avoid.
+    text = re.sub(r"(?im)^(\s*(?:[-*]\s+)?\W*)(?:wrong|incorrect|not this|common error)\b(?=[^\n]{0,4}:)[^\n]*?(?=\bcorrect(?:ion|ed)?\b|\bright\b|\n|\Z)", r"\1", text or "")
     text = re.sub(r"(?i)\bmistake\b[^\n]*?(?=\bcorrect|\binstead\b|\bshould\b|\n|\Z)", "mistake ", text or "")
     # So does "You asked whether $-4 \\times -5$ equals $-20$ or $+20$."
     text = re.sub(r"(?i)\byou (?:also )?asked (?:whether|if)\b[^\n]*?[.?](?=\s|\Z)", "", text)

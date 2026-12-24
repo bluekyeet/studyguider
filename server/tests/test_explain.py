@@ -17,6 +17,7 @@ class FakeDB:
         elif "COALESCE" in sql or "style" in sql.lower():
             self._last = "style"
         return self
+    def fetchall(self): return []
     def fetchone(self):
         if getattr(self, "_last", None) == "style":
             return None
@@ -151,7 +152,7 @@ def test_diagram_explanation_is_lesson_scoped_and_grounded(diagram, status):
             return super().execute(sql, params)
 
         def fetchone(self):
-            return diagram if self._last == "diagram" else super().fetchone()
+            return diagram if getattr(self, "_last", None) == "diagram" else super().fetchone()
 
     def reply(model, messages, **kwargs):
         captured.append(json.loads(messages[-1]["content"]))
@@ -226,3 +227,47 @@ def test_the_tutor_answers_a_subject_question_rather_than_calling_it_unmarkable(
     from explain import SYSTEM
     assert "Only when the learner asks you to mark an answer they wrote" in SYSTEM
     assert "never 'cannot be marked': answer it" in SYSTEM
+
+
+class Earlier(FakeDB):
+    """A learner on a later day: one earlier reply, the lesson before, and what is saved."""
+    saved = []
+    def execute(self, sql, params=()):
+        self._rows = [("Is t = 0 a minimum?", "It is a stationary point of inflection.")] if "q.reply IS NOT NULL" in sql else []
+        self._before = "id < %s" in sql
+        if "UPDATE lesson_questions SET reply" in sql:
+            self.saved.append(params)
+        return super().execute(sql, params)
+    def fetchall(self): return self._rows
+    def fetchone(self): return ("Day 3: t = 0 is a local minimum.",) if self._before else super().fetchone()
+
+
+def test_a_disputed_point_is_worked_first_and_the_reply_is_kept():
+    # Round 31's tutor called t = 0 an inflection on day 3 and a local minimum on day 4.
+    Earlier.saved, seen = [], []
+    def reply(model, messages, task="general", **kw):
+        seen.append((task, messages))
+        return "Settled: no change of sign, so an inflection." if "Settle it from first principles" in messages[0]["content"] else "The lesson was wrong."
+    app = FastAPI()
+    app.include_router(explain_router(Earlier, lambda: None, reply))
+    TestClient(app).post("/lessons/9/explain", json={"question": "Day 3 said t = 0 was a local minimum. Is it or not?"})
+    settle, answer = (json.loads(m[1][1]["content"]) for m in seen[:2])
+    assert settle["lesson_before_this_one"].startswith("Day 3") and "earlier_replies" not in settle
+    assert answer["worked_first"].startswith("Settled") and answer["earlier_replies"][0]["reply"].endswith("inflection.")
+    assert Earlier.saved[0][0] == "The lesson was wrong."
+
+
+def test_an_ordinary_question_is_not_worked_twice():
+    client, replies = make_client()
+    client.post("/lessons/1/explain", json={"question": "Why does the mass cancel in the hoop question?"})
+    assert replies.count("explain") == 1
+
+
+def test_questions_that_dispute_a_value_are_recognised():
+    from explain import _DISPUTE
+    for q in ("Why doesn't I = tau/alpha for the winch match the I = 1/2 M r^2 value given in the question?",
+              "When the factor is (x - 2), how do I know the constant in the bracket is -5 and not 5?",
+              "Day 3 said t = 0 was a local minimum. Is t = 0 a local minimum or not?"):
+        assert _DISPUTE.search(q), q
+    for q in ("Why does the mass cancel out in the hoop question?", "What does 'in phase' actually mean for the bumps?"):
+        assert not _DISPUTE.search(q), q
