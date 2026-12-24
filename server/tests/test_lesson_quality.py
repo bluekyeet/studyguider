@@ -1113,3 +1113,13 @@ def test_a_quadratic_that_does_not_factorise_needs_the_formula():
     assert unsolvable_issues(lesson.replace("x - 1", "x + 1")) == []
     assert unsolvable_issues(lesson, ["Use the quadratic formula."]) == []
     assert unsolvable_issues(lesson, ["$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$"]) == []
+
+
+def test_an_expression_with_no_equals_sign_is_a_copy_too():
+    lesson = ("## Hei Mahi\n1. Expand $3(x - 2)$.\n\n## Expanding\n### Worked Example 1: One bracket\nExpand $3(x - 2)$.\n$3x - 6$\n\n"
+              "### Worked Example 2: A negative\nExpand $-4(2x - 5)$.\n$-8x + 20$\n\n### Your Turn 1\nExpand $-4(2x - 5)$.\n\n"
+              "### Your Turn 2\nWrite the key ideas from memory.\n")
+    found = " ".join(practice_issues(lesson))
+    assert "Your Turn 1 sets a worked example's problem again" in found and "Hei Mahi question" in found
+    fresh = lesson.replace("### Your Turn 1\nExpand $-4(2x - 5)$", "### Your Turn 1\nExpand $-3(4x - 7)$").replace("1. Expand $3(x - 2)$", "1. Expand $2(x + 1)$")
+    assert practice_issues(fresh) == []

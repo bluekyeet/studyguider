@@ -589,7 +589,10 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
                          "or three skills, features or tools of the learning_topic, at the level of its assessment, that build "
                          # Round 32's Level 1 graphs course was given logarithms, inverse functions and parametric equations.
                          "on already_worked but are none of them. Stay inside the outcomes: name nothing a higher year teaches (at NCEA "
-                         "Level 1 no logarithms, inverse functions, parametric equations or calculus). When the outcomes are all "
+                         "Level 1 no logarithms, inverse functions, parametric equations or calculus). "
+                         # Round 33's programming beginner, on asserts and loops the day before, was given C++ threads, mutexes and Valgrind.
+                         "In a programming course name no threads, locks or memory checkers unless the outcomes do, and at most one new "
+                         "tool, one small step on from already_worked. When the outcomes are all "
                          "covered, choose harder or mixed problems and new contexts on them instead. Return ONLY JSON: {\"skills\":[short names]}."},
                         {"role": "user", "content": json.dumps({"learning_topic": {"goal": brief["goal"], "outcomes": brief["outcomes"],
                          "assessment": brief["assessment"]}, "already_worked": worked[:30]}, ensure_ascii=False)},

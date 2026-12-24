@@ -561,6 +561,16 @@ def practice_issues(text):
     issues += [f"Your Turn {n} {why}; practise the same method on a different problem with different values."
                for n, body in enumerate(yours, 1) if n not in named
                for why in [next(filter(None, (_same_problem(body, example) for example in examples)), "")] if why]
+    # Round 33's algebra Your Turn 1 was "Expand $-4(2x - 5)$", Worked Example 2's own problem: no equals sign, so nothing above counted it.
+    bare = lambda t: {g for f in re.findall(r"\$([^$\n]+)\$", t.replace("$$", "$")) if len(g := re.sub(r"\s+|\\[,;! ]", "", f)) >= 5
+                      and not re.search(r"[=<>]|\\[lg]eq?\b", g) and re.search(r"[a-z]", re.sub(r"\\[a-zA-Z]+", "", g))
+                      and len(numbers(g)) >= 2 and re.search(r"[\w)}][+\-]|\)\(|\\frac", g) and not _general_formula(g)}
+    openings = [(title, bare(_opening(body))) for title, body in re.findall(
+        r"(?ims)^#{2,4} +(worked example[^\n]*)$(.*?)(?=^#{1,4} |\Z)", teaching)]
+    named |= {int(m[1]) for i in issues if (m := re.match(r"Your Turn (\d+)\b", i))}
+    issues += [f"Your Turn {n} sets a worked example's problem again (${sorted(same)[0]}$); practise the same method on a different problem "
+               f"with different values." for n, body in enumerate(yours, 1) if n not in named
+               for same in [set().union(*(o for _, o in openings)) & bare(_opening(body))] if same]
     # Round 32's l2algebra and algebra quizzes asked a worked example's own problem and printed its answer before it was taught.
     quiz = re.search(r"(?ims)^#{1,3} +hei mahi\s*$(.*?)(?=^#{1,3} |\Z)", text)
     for line in re.findall(r"(?m)^\s*\d+[.)]\s+(.+)$", quiz[1]) if quiz else []:
@@ -568,7 +578,7 @@ def practice_issues(text):
         given = {g for g in asks if re.fullmatch(r"[A-Za-z](?:_\{?\w+\}?)?=-?[\d.]+", g)} | {re.sub(r"\s+", "", m) for m in re.findall(r"\$([A-Za-z]\s*=\s*-?[\d.]+)\$", line)}
         for title, body in re.findall(r"(?ims)^#{2,4} +(worked example[^\n]*)$(.*?)(?=^#{1,4} |\Z)", teaching):
             opening = re.sub(r"\s+", "", _opening(body))
-            if any(f"${p}$" in opening for p in whole) or len(given) >= 3 and all(f"${g}$" in opening for g in given):
+            if any(f"${p}$" in opening for p in whole) or bare(line) & bare(_opening(body)) or len(given) >= 3 and all(f"${g}$" in opening for g in given):
                 said = " ".join(re.findall(r"[a-z]+|\d+", line.lower()))
                 issues.append(f'Hei Mahi question "{said}" is worked again in \'{title.strip()}\', which gives its answer away; ask something '
                               "simpler with other numbers.")
