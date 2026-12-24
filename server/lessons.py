@@ -514,6 +514,11 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
         ever_asked = [r[0] for r in asked]
         asked = [r for r in asked if not already_answered(r[0], [s[0] for s in shown if len(s) > 1 and s[1] > r[1]])]
         replies = [{"question": r[0], "reply": r[2][:1500]} for r in asked if len(r) > 2 and r[2] and r[1] == asked[0][1]]
+        # Round 34's learner asked "In Worked Example 4, why does a negative gradient give a positive omega squared?" of an SHM graph, and
+        # the next lesson, never shown that example, invented one about a flywheel.
+        from lesson_quality import asked_sections
+        texts = {s[1]: s[0] for s in shown if len(s) > 1}
+        asked_about = [{"question": r[0], "section": found} for r in asked if (found := asked_sections(r[0], texts.get(r[1], "")))]
         review_focus = [{"question": row[0][:1000], "concept": row[1], "predicted_recall": row[2],
                          "due_date": str(row[3])} for row in review_rows]
         evidence = {"sources": sources, "standards": standards, **({"exam_questions": exams} if exams else {})}
@@ -649,6 +654,10 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
                        # question in an aside to its simultaneous equations.
                        "Speak to the learner as you (\"You asked how ...\"), never of 'the learner question' or 'the "
                        "student question', and answer each question in the section on its own skill.")
+            if asked_about:
+                system += (" asked_about gives the part of the earlier lesson a question names. The question is about that text, never about "
+                           "this lesson's example of the same number: answer from it, and call it 'the last lesson's example on ...', "
+                           "with no number. When that text is wrong or does not belong there, say so.")
             # Round 32's tutor said "The lesson is wrong to say you always must check differences first"; the next lesson fixed
             # it without a word, so the learner could not tell which to believe.
             owned = [r["question"][:300] for r in replies if re.search(
@@ -677,7 +686,7 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
                  "learner_strengths": [{"concept": r[0], "correct_answers": r[1]} for r in strengths],
                 "learner_answers": [{"question": r[0][:2000], "answer": r[1][:4000], "feedback": r[2][:4000]} for r in answers],
                 **({"learner_questions": [r[0] for r in asked]} if asked else {}),
-                **({"tutor_replies": replies} if replies else {}), "teaching_style": style,
+                **({"tutor_replies": replies} if replies else {}), **({"asked_about": asked_about} if asked_about else {}), "teaching_style": style,
                 "learning_topic": {"goal": brief["goal"], "lessons_completed": done, "this_is_stage": stage, "phase": brief["phase"],
                            "assessment": brief["assessment"], "outcomes": brief["outcomes"], "other_topics": brief["other_topics"]}},
                 ensure_ascii=False)},
@@ -690,6 +699,8 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
         # Round 20's day 4 mechanics left both of day 3's asks unanswered and restated the top-of-loop force wrongly, and
         # the reviewer, never shown them, passed it. It checks the newest lesson's asks, which no later lesson has met.
         latest = [r[0] for r in asked if r[1] == asked[0][1]] if asked else []
+        from lesson_quality import reword_pasted
+        lesson = reword_pasted(lesson, [r["reply"] for r in replies], model_reply)
         lesson, review, review_status = review_and_revise(lesson, evidence, model_reply, report, [r[0] for r in shown], beyond, latest,
                                                           faults=lambda text: lesson_faults(text, model_reply, seen))
         from lesson_quality import drop_false_asked

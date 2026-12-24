@@ -578,3 +578,27 @@ def test_a_right_step_done_another_way_is_no_fault():
     api = client(Images(), model_reply=reply)
     question = {"question": "Find the area in terms of r.", "answer": "Area = 30r^2/25 = 6r^2/5"}
     assert api.post("/lessons/1/check", json=question).json()["feedback"].startswith("**Correct.**")
+
+
+def test_one_slip_in_a_right_method_is_partly_correct():
+    text = ("**Incorrect**\n\n**What is right:**\nYour index rewrite and your differentiation using the power rule ($15x^2 - x^{-3/2}$) are both "
+            "completely correct.\n\n**What is wrong:**\nYour evaluation of $4^{3/2}$ is incorrect: it is 8, not 6.\n\n**Next step:** Redo it.")
+    assert answer_media.one_slip(text).startswith("**Partly correct**")
+    two = text.replace("Your evaluation of", "- The rule is misquoted.\n- Your evaluation of")
+    assert answer_media.one_slip(two) == two
+    other = text.replace("Your evaluation of", "You used the wrong method. Your evaluation of")
+    assert answer_media.one_slip(other) == other
+
+
+def test_symbols_the_question_defines_are_not_missing():
+    question = "Rearrange $v^2 = u^2 + 2as$ for $a$. Define symbols and SI units where needed: $v$ = final velocity ($\\text{m s}^{-1}$)."
+    assert answer_media.given_already(question, ["Defining symbols and SI units", "The final formula for a"]) == ["The final formula for a"]
+    assert answer_media.given_already("Rearrange the formula and define each symbol.", ["Defining each symbol"]) == ["Defining each symbol"]
+
+
+def test_a_faulted_line_is_not_praised_too():
+    text = ('Partly correct.\n\nWhat is right: Your expansion of $(2x)^2$ as $4x^2$, your movement of the $-3$ ("Move the -3 across: $4x^2 - 3 = 7y$"), '
+            'and your division by $7$.\n\nWhat is wrong: In your line "Move the -3 across: $4x^2 - 3 = 7y$", the sign should change.\n\nNext step: Redo it.')
+    out = answer_media.without_faulted_praise(text)
+    assert out.count("Move the -3 across") == 1 and "as $4x^2$, and your division by $7$." in out and "What is wrong: In your line" in out
+    assert answer_media.without_faulted_praise(text.replace("What is wrong: In your line \"Move the -3 across", "What is wrong: In your line \"Then the rest")) != out

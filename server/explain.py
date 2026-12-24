@@ -67,12 +67,20 @@ SYSTEM = (
     "learner_work is what this learner wrote for this lesson's questions; a value they ask about usually comes from there. "
     "Answer the exact thing asked, using the learner's own numbers: for 'why is it -5 and not 5', show the line that gives -5 and "
     "what 5 would give instead. "
+    # Round 34's learner asked which force is bigger at the top of a loop and was told the reaction is bigger at the bottom.
+    # Another asked about a solid barrel and was given the hollow one's I = mr^2; a third was told "No" to a rule that holds.
+    "Give the formula for the very object asked about, and when a rule holds say yes before any exception. "
+    "Compare the very things the question names, in the place or case it names, before anything else. "
+    # Another thought they had the x term wrong in Your Turn 4, and had, but was told only that their rule was right.
+    "When the learner thinks their own answer went wrong, find the line in learner_work, work it out, and say whether that line is right and what it should be. "
     # Round 32's reply opened "No, the minus sign does not get multiplied in" and then multiplied it in.
     "When the question can be answered yes or no, work it out first, then open with the yes or no the working gives. "
     # Round 33's learner asked "up by 1.5 times each month, or by 50 percent?" and was told "Yes", keeping the mix-up they had just lost a mark for.
     "A question that offers two readings ('is it A or B?') is never answered yes: name the one that is right and say what is wrong with the other. "
     # The same round's "complete JUnit test class" called new Calculator(), a class it did not define.
-    "A program called complete defines or imports every class and function it uses. "
+    "A program called complete defines or imports every class and function it uses, and a test calls another class's method through an object of that class. "
+    # Round 34's tutor told a learner that the answer to their own question was "left over from an AI chat session".
+    "Never explain odd wording by how the lesson was made (a chat, an automated note): say what the words mean, or that they do not belong. "
     "Use LaTeX between $...$ for maths. Do not claim the answer is verified."
 )
 
@@ -122,6 +130,7 @@ _INTERNAL = re.compile(r"[ \t]*[(\[](?:the )?(?:resource|lesson|source|evidence)
 
 def tidy_reply(answer):
     """A reply without the words of its prompt: "(resource draft, p. 1)", "the lesson draft"."""
+    answer = re.sub(r"[ \t]*\(\d+, pp?\. ?\d+(?:\s*[-–,]\s*\d+)*\)", "", answer or "")    # round 34's "(3, p. 3)": a source by its number
     return re.sub(r"(?i)\b(the|this) lesson draft\b", r"\1 lesson", _INTERNAL.sub("", collapse_citations(undouble(answer))))
 
 

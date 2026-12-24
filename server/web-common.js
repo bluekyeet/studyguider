@@ -90,7 +90,7 @@ export const LIBRARY_PATHS = /^\/(subjects|standards|resources)(\/|$)|^\/topics\
 // A bracket holding only citations, however they are spelled: "(id, 1)", "[id, p. 2; id, p. 3]", "(resource_id: id, page: 2)".
 const CITED = '(?:(?:resource|source|evidence)(?:[\\s_]*ids?)?\\s*:?\\s*)?`?(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|S\\d+)`?';
 const CITED_PAGE = '(?:pp?\\.?|pages?)?\\s*:?\\s*\\d+(?:\\s*[-\u2013]\\s*\\d+)?';
-const CITED_GROUP = `[(\\[]\\s*${CITED}(?:\\s*[,;]?\\s*(?:${CITED}|${CITED_PAGE}))*\\s*[)\\]]`;
+const CITED_GROUP = `[(\\[]\\s*(?:${CITED_PAGE}\\s*[,;]\\s*)?${CITED}(?:\\s*[,;]?\\s*(?:${CITED}|${CITED_PAGE}))*\\s*[)\\]]`;
 // One alone on its line, "*(id, p. 1)*" or "(id, p. 1).", goes with its stars and full stop: they showed as "**" and ".".
 const CITATION_LINE = new RegExp(`^[ \\t]*([*_]{0,2})${CITED_GROUP}\\.?\\1\\.?[ \\t]*$`, 'gim');
 const CITATION = new RegExp(`[ \\t]*(?:([*_]{1,2})${CITED_GROUP}\\1|${CITED_GROUP})`, 'gi');

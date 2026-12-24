@@ -239,7 +239,7 @@ def arithmetic_problems(text):
                     continue
             if not _close(computed, other, sign == "≈", _input_slack(expression, computed, result) if other is result else 0.0):
                 problems.append({"claim": f"{expression} {sign} {result}", "computed": round(computed, 6), "stated": evaluate(other)})
-    return problems + carried_problems(text) + substitution_problems(text) + derivative_problems(text) + factor_problems(text) + simplify_problems(text) + quiz_problems(text) + unit_problems(text) + sign_problems(text) + chain_problems(text) + expand_problems(text) + power_problems(text) + exponent_problems(text) + rearrange_problems(text) + combine_problems(text) + nature_problems(text) + result_problems(text)
+    return problems + carried_problems(text) + substitution_problems(text) + derivative_problems(text) + factor_problems(text) + simplify_problems(text) + quiz_problems(text) + log_problems(text) + unit_problems(text) + sign_problems(text) + chain_problems(text) + expand_problems(text) + power_problems(text) + exponent_problems(text) + rearrange_problems(text) + combine_problems(text) + nature_problems(text) + result_problems(text)
 
 
 _SAME_SIGN = (r"(?:(?:does|do|did)(?: not|n't|n’t) change sign|no (?:sign change|change (?:in|of) sign)|(?:has|have|is|are|keeps?) the same sign on (?:both|each) sides?|"
@@ -904,6 +904,34 @@ def point_problems(question, answer):
     return []
 
 
+_SCALES = {"hundreds": 100, "thousands": 1000, "millions": 1000000}
+
+
+def scale_problems(question, answer):
+    """An amount turned into dollars by the wrong scale: round 34's P was in hundreds of dollars, and the learner's P = 8 became
+    "8 x $1,000 = $8,000", marked correct."""
+    text = re.sub(r"(?<=\d),(?=\d{3})", "", (answer or "").replace("\\$", "").replace("$", "").replace("{,}", ""))
+    scales = {letter: _SCALES[word.lower()] for letter, word in
+              re.findall(r"(?<![A-Za-z\\])([A-Za-z])\$?,?\s*\(?(?:is |measured |given )*in (hundreds|thousands|millions) of dollars", question or "")}
+    # Only amounts written as money: a "-50 + 80 - 24" in a check is not fifty dollars.
+    money = re.sub(r"(?<=\d)(?:,|\{,\})(?=\d{3})", "", answer or "")
+    amounts = {float(n or m) for n, m in re.findall(r"\$\s?(\d+(?:\.\d+)?)(?![\d.]*\s*[-+^(])|(?<![\w.])(\d+(?:\.\d+)?)\s*dollars\b", money)}
+    values = {letter: found[-1] for letter in scales
+              if (found := re.findall(r"(?<![A-Za-z])" + letter + r"\s*=(?:[^\n.;]|\.(?=\d))*?(?<![\w.^(/*])(\d+(?:\.\d+)?)(?=\s*(?:[.,;]?(?:\s+[A-Z(]|\s*$)|,|;))", text, re.M))}
+    right = {round(float(v) * scales[letter], 6) for letter, v in values.items()}
+    for letter, value in values.items():
+        want = round(float(value) * scales[letter], 6)
+        if want in amounts or not float(value):
+            continue
+        for scale in (10, 100, 1000, 10000, 1000000):
+            got = round(float(value) * scale, 6)
+            if scale != scales[letter] and got in amounts and got not in right:
+                return [{"claim": f"{letter} = {value} is ${got:g}", "computed": want, "stated": got,
+                         "message": f"{letter} is in {next(w for w, s in _SCALES.items() if s == scales[letter])} of dollars, so {letter} = {value} "
+                                    f"is {value} x {scales[letter]} = {want:g} dollars, not {got:g} dollars."}]
+    return []
+
+
 def code_problems(answer):
     """A JUnit test that cannot run: round 33's learner left @Test off one test and its import out of another, and both were marked
     correct. An answer that shows no import lines is a part of a file, so a missing import is not held against it."""
@@ -1000,6 +1028,18 @@ def simplify_problems(text):
                                  "message": f"The working simplifies ${asked[1]}$ to ${stated}$, but they are not equal: "
                                             f"they give different values for the same $x$."})
             asked = None
+    return problems
+
+
+def log_problems(text):
+    """The definition of a logarithm given wrongly: round 34's Your Turn gave "\\log_b(a) = c \\iff b^c = c"."""
+    problems = []
+    for m in re.finditer(r"\\log_\{?([a-z])\}?\s*(?:\(\s*([A-Za-z])\s*\)|([A-Za-z]))\s*=\s*([A-Za-z])\s*\\(?:iff|Leftrightarrow|implies|Rightarrow)\s*"
+                         r"([a-z])\^\{?([A-Za-z])\}?\s*=\s*([A-Za-z])(?![\w^(])", text or ""):
+        base, value, power = m[1], m[2] or m[3], m[4]
+        if (m[5], m[6], m[7]) != (base, power, value):
+            problems.append({"claim": m[0], "computed": None, "stated": None,
+                             "message": f"${m[0]}$ is not the definition of a logarithm: it should be ${base}^{power} = {value}$."})
     return problems
 
 
@@ -1171,7 +1211,7 @@ def answer_problems(question, answer):
     problems += stationary_problems(typed) + bracket_problems(typed)
     whole = typed_maths(answer or "")
     problems = [p for p in problems if not (p.get("right") and _rearranged_later(p, whole))]
-    problems += [p for p in collect_problems(typed) if not _rearranged_later(p, whole)] + point_problems(question, answer) + code_problems(answer)
+    problems += [p for p in collect_problems(typed) if not _rearranged_later(p, whole)] + point_problems(question, answer) + scale_problems(question, answer) + code_problems(answer)
     # Round 23's learner wrote "I worked (-2)^2 as -4 here" and carried the -4 on: a value worked as another is a claim too.
     for match in re.finditer(r"(?i)\b(?:worked(?: out)?|took|calculated|used)\s+([\d(][^\s,;$]*)\s+as\s+(-?\d+(?:\.\d+)?)\b", typed):
         computed = evaluate(plain(match[1]))

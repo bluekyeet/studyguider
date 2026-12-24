@@ -214,6 +214,19 @@ def verdict(feedback):
     return found[1].lower().replace("partially", "partly") if found else ""
 
 
+def one_slip(feedback):
+    """Feedback that begins Incorrect but calls the method right and names one fault, begun Partly correct instead. Round 34's learner
+    differentiated rightly and worked 4^(3/2) as 6, and was told Incorrect though the marker is asked to call one slip partly correct."""
+    if verdict(feedback) != "incorrect" or re.search(r"(?i)\bdifferent (?:question|topic|lesson)\b|\bwrong (?:method|formula|rule|approach)\b|\bnothing is right\b", feedback):
+        return feedback
+    right = re.search(r"(?is)what is right\W*(.*?)(?=\bwhat is (?:missing|wrong)|\bnext step|\Z)", feedback)
+    wrong = re.search(r"(?is)\bwhat is (?:missing or )?wrong\W*(.*?)(?=\bnext step|\Z)", feedback)
+    if not right or not wrong or len(right[1]) < 80 or not re.search(r"(?i)\bcorrect(?:ly)?\b", right[1]) \
+            or len(re.findall(r"(?m)^\s*(?:[-*•]|\d+[.)])\s", wrong[0])) > 1 or re.search(r"(?i)\b(?:also|additionally|second(?:ly)?),", wrong[1]):
+        return feedback
+    return re.sub(r"(?i)\bincorrect\b", "Partly correct", feedback, count=1)
+
+
 def _plain_words(text):
     return re.findall(r"[a-z0-9]+", (text or "").lower())
 
@@ -242,6 +255,27 @@ def empty_correction(feedback, answer):
             if given and same_statement(quote, given[1] or given[2]):
                 return quote.strip()
     return ""
+
+
+def without_faulted_praise(feedback):
+    """Feedback whose What is right part does not quote the line its What is wrong part faults: round 34's praised "4x^2 - 3 = 7y" for
+    "the proper sign change to +3" and then marked the same line wrong."""
+    parts = re.search(r"(?is)(what is right\b\W*)(.*?)(\bwhat is (?:missing or )?wrong\b.*)", feedback or "")
+    if not parts or not re.match(r"\W*(?:partly|incorrect)", feedback, re.I):
+        return feedback
+    quoted = lambda s: {" ".join(q.split()) for q in re.findall(r"[\"“]([^\"“”\n]{12,300})[\"”]", s)}
+    both = quoted(parts[2]) & quoted(parts[3])
+    if not both:
+        return feedback
+    kept = []
+    for line in parts[2].split("\n"):
+        clauses = re.split(r"(?<=[.!?])\s+(?=[A-Z])|,\s+(?=(?:and |but )?(?:you|your|the)\b)", line)
+        good = [c for c in clauses if not any(q in " ".join(c.split()) for q in both)]
+        kept.append(line if len(good) == len(clauses) else ", ".join(good).rstrip(",") if good else None)
+    right = "\n".join(k for k in kept if k is not None)
+    if len(re.findall(r"[A-Za-z]{2,}", right)) < 4:
+        return feedback
+    return feedback[:parts.start(2)] + right + feedback[parts.end(2):]
 
 
 def overruled(found, feedback):
@@ -359,6 +393,15 @@ def statements(answer, limit=60):
     """An answer cut into its lines and sentences, so each is tested: round 26's "Assertions are on by default in Java" passed
     inside a right paragraph about test-driven development."""
     return [part.strip() for line in (answer or "").splitlines() for part in re.split(r"(?:(?<=[a-z)\]$][.!?])|(?<=[\s=]\d[.!?])|(?<=\d\d[.!?]))\s+(?=[A-Z])", line) if part.strip()][:limit]
+
+
+def given_already(question, missing):
+    """The parts called missing, less any that only ask for symbols or units the question itself defines: round 34's question said
+    "Define symbols and SI units where needed: v = final velocity ...", and a right answer was marked down for not repeating them."""
+    defined = re.search(r"(?i)\b(?:define|where|with|symbols?|units?)\b[^\n]{0,60}?\$?[A-Za-z]\$?\s*(?:=|is|are)\s*(?:the )?[a-z]{3,}", question or "")
+    asks = re.compile(r"(?i)\b(?:defin\w+|stat\w+|identif\w+|list\w*)?\s*(?:of |the |all |each )*(?:symbols?|variables?|SI units?)\b")
+    more = re.compile(r"(?i)\b(?:final|answer|result|because|explain\w*|why|justif\w*|steps?|value)\b")
+    return [m for m in missing if not (defined and asks.search(m) and not more.search(m))]
 
 
 def second_marks(reply, answer):
@@ -607,6 +650,8 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
         # The app's own recall question ("each rule or method you met, when to use it ...") names no part that can be left out.
         if second and re.search(r"(?i)each rule or method you met", body.question):
             second["missing"] = []
+        if second:
+            second["missing"] = given_already(body.question, second["missing"])
         # Two solutions worked without each other that both end somewhere else than the learner.
         both_differ = any(agree.get(k) is False and matches.get(k) is False for k in agree)
         # The learner doubted a line, reworked it and reached what both solutions reach: round 32's was marked down for the first try.
@@ -689,7 +734,7 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
         if start and named_fault(reply):
             reply = "**Partly correct.** " + re.sub(r"^[.!:*_]*\s*", "", reply[start.end():])
         # "$5x^{\\\\frac{1}{3}}$": a doubled backslash inside a line's maths is JSON escaping left in, not a new line.
-        reply = without_leaks(undouble(reply))
+        reply = without_leaks(undouble(without_faulted_praise(one_slip(reply))))
         return {"feedback": reply.strip()[:20000], "notice": "AI feedback, not a verified mark."}
 
     @router.post("/answer-images", status_code=201)

@@ -577,3 +577,17 @@ def test_a_junit_test_that_cannot_run():
     assert "never runs it" in mathcheck.code_problems(whole.replace("    @Test\n", ""))[0]["message"]
     assert mathcheck.code_problems(whole.replace("api.Test;", "api.*;")) == []
     assert mathcheck.code_problems("@Test\nvoid fee() { assertEquals(10, fee(1)); }") == []
+
+
+def test_the_definition_of_a_logarithm():
+    assert "should be $b^c = a$" in mathcheck.describe(mathcheck.log_problems(r"$\log_b(a) = c \iff b^c = c$"))[0]
+    for right in (r"$\log_b(a) = c \iff b^c = a$", r"$\log_b A = c \iff b^c = A$", r"$\log_b(y) = x \iff b^x = y$"):
+        assert mathcheck.log_problems(right) == []
+
+
+def test_an_amount_scaled_by_the_wrong_power():
+    question = "Daily profit $P$ (in hundreds of dollars) from advertising spend $x$ (in thousands of dollars) is $P = -2x^2 + 16x - 24$. Find the maximum profit in dollars."
+    working = "So x = 4, which is $4,000. $P = -2(4)^2 + 16(4) - 24 = 64 - 32 - 24 = 8$. "
+    assert "8 x 100 = 800 dollars" in mathcheck.scale_problems(question, working + "The maximum profit is 8 x $1,000 = $8,000.")[0]["message"]
+    assert mathcheck.scale_problems(question, working + "The maximum profit is 8 x $100 = $800.") == []
+    assert mathcheck.scale_problems(question, working + "The maximum profit is 8 hundred dollars.") == []

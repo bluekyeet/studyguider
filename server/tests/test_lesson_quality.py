@@ -1123,3 +1123,95 @@ def test_an_expression_with_no_equals_sign_is_a_copy_too():
     assert "Your Turn 1 sets a worked example's problem again" in found and "Hei Mahi question" in found
     fresh = lesson.replace("### Your Turn 1\nExpand $-4(2x - 5)$", "### Your Turn 1\nExpand $-3(4x - 7)$").replace("1. Expand $3(x - 2)$", "1. Expand $2(x + 1)$")
     assert practice_issues(fresh) == []
+
+
+def test_page_first_citations_files_and_outcome_codes_go():
+    from lesson_quality import drop_labels, drop_number_marks
+    uid = "ab07bf51-77a9-41a4-a07b-1ff2738f2220"
+    assert drop_number_marks(f"Take $3x$ [1, 2].\nPatterns [1, {uid}].") == "Take $3x$.\nPatterns."
+    assert drop_number_marks("The list is [1, 2].") == "The list is [1, 2]."
+    assert drop_labels("Final answer: $x = 8$ (Source: 91261-ass-2023.pdf)") == "Final answer: $x = 8$"
+    assert drop_labels("State the output. (Practises LO1)") == "State the output."
+    assert drop_labels("State the output. Practises LO1: Write and debug small programs.") == "State the output."
+
+
+def test_junit_counts_tests_not_asserts():
+    from lesson_quality import fix_test_count
+    shown = "```java\n@Test\nvoid a() { assertEquals(1, 1); assertEquals(2, 2); }\n```\n```text\n[ 3 tests successful ]\n[ 0 tests failed ]\n```\n"
+    assert "[ 1 tests successful ]" in fix_test_count(shown)
+
+
+def test_a_pasted_tutor_reply_is_said_again_or_left_out():
+    from lesson_quality import reword_pasted
+    reply = ("When the condition inside an assert statement is true, the command does nothing and allows the program to continue executing "
+             "normally without interruption, so an assertion only triggers an action when the condition fails and it halts at once.")
+    lesson = f"## Learning goal\nTest.\n\nYou asked about assert. {reply}\n\n### Worked Example 1\nTry it.\n\n### Your Turn 1\nGo.\n"
+    short = "You asked about assert. A true check is silent: with `int age = 20;`, `assert(age > 17);` passes and the next line runs."
+    said = reword_pasted(lesson, [reply], lambda *a, **k: json.dumps({"paragraphs": {"2": short}}))
+    assert short in said and "without interruption" not in said and "### Worked Example 1" in said
+    gone = reword_pasted(lesson, [reply], lambda *a, **k: "no")
+    assert "without interruption" not in gone and "## Learning goal\nTest.\n\n### Worked Example 1" in gone
+    assert reword_pasted(lesson, ["Something else entirely."], None) == lesson
+
+
+def test_equal_and_opposite_roots_have_to_be_real():
+    from lesson_quality import opposite_root_issues
+    turn = "### Your Turn 4\nFind $k$ given that $(k + 3)x^2 + (6 - 2k)x + (k + 5) = 0$ has roots that are equal in magnitude and opposite in sign.\n"
+    assert "k = 3" in opposite_root_issues(turn)[0]
+    assert opposite_root_issues(turn.replace("(k + 5)", "(k - 5)")) == []
+
+
+def test_a_question_is_not_called_wrong():
+    from lesson_quality import drop_labels
+    assert drop_labels("You asked: does it mean it slows down? That was wrong: a negative sign gives direction.") == (
+        "You asked: does it mean it slows down? A negative sign gives direction.")
+    said = "The last lesson said it is a pivot. That was wrong: it is a balance point."
+    assert drop_labels(said) == said
+
+
+def test_a_free_recall_question_is_moved_not_doubled():
+    from lesson_quality import _final_repair
+    lesson = "## Topic\nText.\n\n" + "".join(f"### Your Turn {n}\n{b}\n\n" for n, b in enumerate(
+        ["Work out $3 + 4$.", "Without looking back, write the key ideas.", "Work out $5 + 9$."], 1)) + "## Summary\nDone.\n"
+    mended, repairs, *_ = _final_repair(lesson, True, set(), None, [], [])
+    assert mended.lower().count("without looking back") == 1 and "moved the free-recall Your Turn to the end" in repairs
+    assert "### Your Turn 3\nWithout looking back" in mended
+
+
+def test_a_misspelt_practice_heading_is_put_right():
+    from lesson_quality import _tidy
+    assert "### Your Turn 1\n" in _tidy("### Your Term 1\nSolve $x + 1 = 3$.\n")
+
+
+def test_programs_in_practice_and_traces():
+    import lesson_quality as q
+    code = "import org.junit.jupiter.api.Test;\n\npublic class ATest {\n    @Test\n    public void testIt() {\n        assertEquals(2, 3);\n    }\n}\n"
+    text = f"### Worked Example 1: x\n```java\n{code}```\n\n```text\n\tat ATest.testIt(ATest.java:15)\n```\n"
+    assert "ATest.java:6)" in q.fix_trace_lines(text)
+    twice = text.replace("        assertEquals(2, 3);\n", "        assertEquals(2, 3);\n        assertEquals(4, 3);\n")
+    assert "ATest.java:15)" in q.fix_trace_lines(twice)
+    turn = "### Your Turn 1\nFind the fault.\n```java\nif (age < 120) {\n    return 1; // BUG: allows negative numbers\n}\n```\n"
+    assert "BUG" not in q.hide_bug_comments(turn) and "return 1;\n}" in q.hide_bug_comments(turn)
+    worked = turn.replace("Your Turn", "Worked Example")
+    assert q.hide_bug_comments(worked) == worked
+
+
+def test_the_section_a_question_names():
+    from lesson_quality import asked_sections
+    lesson = "### Worked Example 1: a\nOne.\n\n### Worked Example 4: SHM graphs\nGradient.\n\n## Common mistakes\nx"
+    assert asked_sections("In Worked Example 4, why is it positive?", lesson) == "### Worked Example 4: SHM graphs\nGradient."
+    assert asked_sections("Why is it positive?", lesson) == "" == asked_sections("In Worked Example 9, why?", lesson)
+
+
+def test_stray_line_ends_go():
+    from lesson_quality import _tidy
+    out = _tidy("Work at $t = 2$:\\\nThen stop.\n\n$$a \\\\\nb$$\n\n,,,")
+    assert "$t = 2$:\nThen" in out and "\\\\\nb" in out and ",,," not in out
+
+
+def test_an_equation_whose_only_answer_is_excluded():
+    from lesson_quality import excluded_root_issues
+    ask = r"### Your Turn 1" "\n" r"Solve the equation $\frac{5x^2 - 45}{x - 3} = 30$ and state the final value of $x$." "\n"
+    assert "makes the denominator zero" in excluded_root_issues(ask)[0]
+    assert excluded_root_issues(ask.replace("30", "40")) == []
+    assert excluded_root_issues(ask.replace("state the final value of $x$", "explain why it has no solution")) == []

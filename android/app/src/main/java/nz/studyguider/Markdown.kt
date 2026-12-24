@@ -32,7 +32,7 @@ fun withoutSourceMarkers(text: String): String {
     // A bracket holding only citations, however they are spelled: "(id, 1)" and "(resource_id: id, page: 2)" as well.
     val cited = "(?:(?:resource|source|evidence)(?:[\\s_]*ids?)?\\s*:?\\s*)?`?(?:$uuid|S\\d+)`?"
     val citedPage = "(?:pp?\\.?|pages?)?\\s*:?\\s*\\d+(?:\\s*[-–]\\s*\\d+)?"
-    val group = "[(\\[]\\s*$cited(?:\\s*[,;]?\\s*(?:$cited|$citedPage))*\\s*[)\\]]"
+    val group = "[(\\[]\\s*(?:$citedPage\\s*[,;]\\s*)?$cited(?:\\s*[,;]?\\s*(?:$cited|$citedPage))*\\s*[)\\]]"
     // One alone on its line, "*(id, p. 1)*" or "(id, p. 1).", goes with its stars and full stop: they showed as "**" and ".".
     val alone = Regex("^[ \\t]*([*_]{0,2})$group\\.?\\1\\.?[ \\t]*$", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
     val whole = Regex("[ \\t]*(?:([*_]{1,2})$group\\1|$group)", RegexOption.IGNORE_CASE)

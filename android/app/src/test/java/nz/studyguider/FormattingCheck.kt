@@ -30,6 +30,7 @@ fun main() {
     check(withoutSourceMarkers("then \$B = 0\$ (resource_id: 11b9daf2-855b-4c62-892c-fdd14f8d1082, page: 2).") == "then \$B = 0\$.")
     check(withoutSourceMarkers("problems (resource_id: S1, pages: 1–3).") == "problems.")
     check(withoutSourceMarkers("factor zero (a0f6be9b-13e0-47eb-b80d-0ac028f5b604, 1).") == "factor zero.")
+    check(withoutSourceMarkers("quadratic patterns [1, ab07bf51-77a9-41a4-a07b-1ff2738f2220].") == "quadratic patterns.")
     check(withoutSourceMarkers("one\n*(cbfc7b0e-6d7b-45b7-81a8-09b0ab018985, p. 1)*\ntwo") == "one\n\ntwo")
     check(withoutSourceMarkers("one\n(8232aeac-b6f5-4410-8190-262dfbc60413, p. 1-2).\ntwo") == "one\n\ntwo")
     check(withoutSourceMarkers("AS 91166 (Resource ID: `abc3458d-b975-4d7f-8d04-35513966b94f`, p. 1), including") == "AS 91166, including")
