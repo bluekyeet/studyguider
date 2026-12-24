@@ -1303,3 +1303,12 @@ def test_a_worked_example_in_a_bold_bullet_counts_as_met():
     again = "### Worked Example 3: A coefficient\n- **Example:** Simplify $\\frac{3x^2 - 12}{x - 2}$.\n### Your Turn 1\nSimplify $\\frac{5x^2 - 45}{x + 3}$.\n"
     assert any("in Worked Example 3" in i for i in repeat_issues(again, [first]))
     assert not any("already worked" in i for i in repeat_issues(again.replace("3x^2 - 12", "7x^2 - 28"), [first]))
+
+
+def test_learning_outcome_codes_are_not_shown():
+    text = "### Your Turn 1\nTrace it.\n%s\n*Answer format:* One line.\n"
+    for line in ("*Learning Outcome:* LO1 (Write and debug small programs)", "**Learning outcome:** LO1", "Learning outcome: LO1"):
+        assert strip_grade_tags(text % line) == "### Your Turn 1\nTrace it.\n*Answer format:* One line.\n"
+    assert strip_grade_tags(text % "*Answer format:* An explanation and the correction line `word[2] = '\\0';`.") == text.replace("%s\n", "")
+    kept = "Learning outcome: expand brackets.\n"
+    assert strip_grade_tags(kept) == kept

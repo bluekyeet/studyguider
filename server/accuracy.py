@@ -10,6 +10,7 @@ import contextvars
 import json
 import math
 import re
+from fractions import Fraction
 from concurrent.futures import ThreadPoolExecutor
 
 import mathtext
@@ -236,6 +237,23 @@ def _false_factors(text):
                 yield m[1], cubics[0], root, value
 
 
+_BRACKET_POWER = re.compile(r"\(\s*(?:\\[dt]?frac\{\s*(\d+)([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}\{\s*(\d*)[^{}]*(?:\{[^{}]*\}[^{}]*)*\}|(\d+)\s*([a-z][^()]*?))\s*(?:\\right)?\)"
+                            r"\s*\^\s*\{\s*-?\s*(?:(\d*\.\d+)|\\[dt]?frac\{(\d+)\}\{(\d+)\})\s*\}")
+
+
+def _inexact_roots(text):
+    """(expression, number, root) of each bracket whose number has no exact cube root or higher: (32x^7 / 2x^3)^-0.2 needs 16^0.2.
+    A square root is left alone, since it may be meant as a surd."""
+    for m in _BRACKET_POWER.finditer(text):
+        if not re.search(r"[a-z]", m[2] or m[5] or ""):
+            continue
+        number = Fraction(int(m[1]), int(m[3] or 1) or 1) if m[1] else Fraction(int(m[4]))
+        root = (Fraction(m[6]) if m[6] else Fraction(int(m[7]), int(m[8]) or 1)).denominator
+        exact = lambda n: any((round(n ** (1 / root)) + d) ** root == n for d in (-1, 0, 1))
+        if 3 <= root <= 12 and not (exact(number.numerator) and exact(number.denominator)):
+            yield m[0], number, root
+
+
 def proved_faults(content):
     """Faults code can prove in a question, worked example or quiz, which the checker passed five times out of five in round 29."""
     text = content.get("question") or content.get("worked_example") or content.get("quiz") or ""
@@ -262,6 +280,10 @@ def proved_faults(content):
             if root >= 0 and math.isqrt(root) ** 2 == root:
                 found.append(f"The question asks for surds, but b^2 - 4ac = {root} is a square number, so the roots have no surd in "
                              "them. Change the numbers so the discriminant is not a square.")
+    # Round 36's day 1 l2algebra set (32x^7 / 2x^3)^-0.2.
+    for whole, number, root in list(_inexact_roots(asked or content.get("worked_example") or ""))[:1]:
+        found.append(f"${whole.replace(chr(92) + 'right', '')}$ needs the root of order {root} of {number}, which is not a whole number or a fraction. Change the "
+                     f"numbers so what is left in the bracket is an exact power of order {root}, such as {2 ** root}.")
     # Round 35's day 4 asked why an assertion fails that passes.
     from cprogram import program_faults
     return found + program_faults(text)

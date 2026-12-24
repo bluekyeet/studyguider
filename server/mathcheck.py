@@ -72,6 +72,8 @@ def plain(text):
     for _ in range(4):      # nested fractions and roots
         text = re.sub(r"\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}", r"((\1)/(\2))", text)
         text = re.sub(r"\\sqrt\{([^{}]*)\}", r"sqrt(\1)", text)
+        # Round 36's lesson said \frac{1}{16^{1/5}} = \frac{1}{2}: the power inside kept the fraction from being read.
+        text = re.sub(r"(?<=\d)\^\{([\d\s./()+\-*]*)\}", r"^(\1)", text)
     text = re.sub(r"\\(?:times|cdot|ast)", "*", text)
     text = re.sub(r"\\div", "/", text)
     text = re.sub(r"\\approx|≈", " ≈ ", text)
@@ -202,6 +204,10 @@ def _scaled(computed, stated):
     return False
 
 
+_SAID_SUMS = [(re.compile(rf"(?i)(?<=[\d)])\s+(?:{said})\s+(?=-?\s*(?:[\d(]|sqrt))"), symbol) for said, symbol in (
+    ("times|multiplied by|lots of", " * "), ("divided by|over", " / "), ("plus|add", " + "), ("minus|take away|subtract", " - "))]
+
+
 def arithmetic_problems(text):
     """[{"claim", "computed", "stated"}] for each stated calculation in the text whose result is wrong."""
     problems = []
@@ -210,12 +216,17 @@ def arithmetic_problems(text):
                   r"$\1 = \2$", text or "")
     # Round 28's "so this is -491. -491 + 32 = -459." ran on as -491 - 491 + 32: a full stop after a number ends the sum.
     for line in re.sub(r"(?<=\d)\.[ \t]+", ".\n", plain(said)).splitlines():
+        # Round 36's "4 times 1/3 = 4/3" and "3 times 1/8 = 3/8" were read as 1/3 = 4/3 and 1/8 = 3/8, and two right answers marked down.
+        for word, symbol in _SAID_SUMS:
+            line = word.sub(symbol, line)
         pieces = re.split(r"(=|≈)", line)
         for index in range(0, len(pieces) - 2, 2):
             left, sign, right = pieces[index], pieces[index + 1], pieces[index + 2]
             expression, result = _tail(left), _head(right)
             if not expression or not result or not _ARITH.match(expression.replace("sqrt", "")) or not _ARITH.match(result.replace("sqrt", "")):
                 continue
+            if re.search(r"(?i)(?:\d|%|\b(?:half|thirds?|quarters?|fifths?|tenths?|percent))\s+(?:of|lots of)\s*$", left[:left.rstrip().rfind(expression)]):
+                continue        # "1/3 of 4/5 = 4/15"
             # A claim is a calculation on one side and its value on the other ("x = 5" alone is a statement, not a sum).
             if not (_has_operator(expression) or _has_operator(result)):
                 continue
@@ -237,7 +248,9 @@ def arithmetic_problems(text):
                 grouped = evaluate(_STANDARD_FORM.sub(r"/ (\1)", expression))
                 if grouped is not None and _close(grouped, other, sign == "≈", _input_slack(expression, grouped, result)):
                     continue
-            if not _close(computed, other, sign == "≈", _input_slack(expression, computed, result) if other is result else 0.0):
+            # "16^(1/5) = 2" is 1.74 rounded to no places: a root said to be a whole number is that number or it is wrong.
+            root = other is result and sign == "=" and re.fullmatch(r"\d+\^\(.*[./].*\)", expression) and re.fullmatch(r"\d+", result)
+            if root and abs(computed - int(result)) > 0.01 * max(1, int(result)) or not _close(computed, other, sign == "≈", _input_slack(expression, computed, result) if other is result else 0.0):
                 problems.append({"claim": f"{expression} {sign} {result}", "computed": round(computed, 6), "stated": evaluate(other)})
     return problems + carried_problems(text) + substitution_problems(text) + derivative_problems(text) + factor_problems(text) + simplify_problems(text) + quiz_problems(text) + log_problems(text) + unit_problems(text) + sign_problems(text) + chain_problems(text) + expand_problems(text) + power_problems(text) + exponent_problems(text) + rearrange_problems(text) + combine_problems(text) + nature_problems(text) + result_problems(text) + said_problems(text)
 
@@ -1070,11 +1083,27 @@ def log_problems(text):
     return problems
 
 
+def _linear_root(equation):
+    """(root, letter) of a linear equation in one letter written out in full, or None."""
+    pieces = re.sub(r"\\[,;:! ]", " ", equation).split("=")
+    found = _in_one_letter(f"({pieces[0]})-({pieces[1]})") if len(pieces) == 2 and all(p.strip() for p in pieces) else None
+    if not found or found[0] is None:
+        return None
+    values = [_at(found[0], x) for x in (0.0, 1.0, 2.0, 3.0)]
+    if None in values or abs(values[1] - values[0]) < 1e-9:
+        return None
+    slope = values[1] - values[0]
+    if any(abs(values[0] + slope * n - v) > 1e-9 * max(1.0, abs(v)) for n, v in enumerate(values)):
+        return None
+    return -values[0] / slope, found[1]
+
+
 def quiz_problems(text):
     """A Hei Mahi answer that is not the expression its question rewrites: round 20's "1. Expand $-3(5x - 4)$" was answered
     "1. $-12x + 12$: multiplying $-3$ by $5x$ gives $-15x$". Each numbered question that says expand, simplify or factorise is
     matched with the answer of the same number, and the answer's first maths has to have the same value at several values of x."""
     asked, answers, part = {}, {}, None
+    equations, lines = {}, {}
     for line in (text or "").splitlines():
         heading = re.match(r"\s*#{1,6}\s*(.*)", line)
         if heading:
@@ -1085,6 +1114,10 @@ def quiz_problems(text):
         if not part or not item:
             continue
         maths = re.findall(r"\$\$?([^$]+)\$", item.group(2))
+        if part == "questions" and re.match(r"(?i)\W*(?:solve|find)\b", item.group(2)) and len(maths) == 1 and (root := _linear_root(maths[0])):
+            equations[item.group(1)] = (*root, maths[0].strip())
+        elif part == "answers":
+            lines[item.group(1)] = (item.group(2), maths)
         if part == "questions" and re.match(
                 r"(?i)\W*(?:expand|simplify|factori[sz]e|(?:find|write|give|state)\b[^$]{0,40}\bfactori[sz]ed form)\b", item.group(2)) and maths and "=" not in maths[0]:
             tree = function_of_x(maths[0])
@@ -1102,6 +1135,18 @@ def quiz_problems(text):
             problems.append({"claim": stated, "computed": None, "stated": None,
                              "message": f"Hei Mahi {number} rewrites ${question}$, but its answer ${stated}$ is not equal to it: "
                                         f"they give different values for the same $x$."})
+    # Round 36's "2x - 5 = 9" was answered "adding 5 to both sides gives 2x = 18, and dividing by 2 gives x = 7".
+    for number, (root, letter, question) in equations.items():
+        line, maths = lines.get(number, ("", []))
+        if re.search(r"(?i)\b(?:not|instead|wrong|mistake|incorrect|check|when|if)\b|≈|\\approx", line):
+            continue
+        for step in (s.strip() for m in maths for s in re.split(r"\\(?:implies|Rightarrow|therefore|to|quad)\b|⇒|,", m)):
+            found = _linear_root(step) if step.count("=") == 1 else None
+            if found and found[1] == letter and abs(found[0] - root) > 0.006 * max(1.0, abs(root)):
+                problems.append({"claim": step, "computed": None, "stated": None,
+                                 "message": f"Hei Mahi {number} solves ${question}$, which gives ${letter} = {_number(root)}$, but a step of its "
+                                            f"answer says ${step}$, which gives ${letter} = {_number(found[0])}$."})
+                break
     return problems
 
 

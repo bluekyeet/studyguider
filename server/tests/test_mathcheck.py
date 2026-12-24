@@ -614,3 +614,25 @@ def test_decay_does_not_speed_up():
     assert mathcheck.answer_problems(ask, "Exponential: the graph grows or decays faster and faster.")
     assert mathcheck.answer_problems(ask, "It grows faster and faster, or decays more and more slowly.") == []
     assert mathcheck.answer_problems(ask, "It grows or decays faster and faster (or more and more slowly).") == []
+
+
+def test_a_quiz_answer_with_a_wrong_step_to_the_right_root():
+    quiz = "## Hei Mahi\n1. Solve the linear equation $2x - 5 = 9$.\n\n## Hei Mahi answers\n1. $x = 7$: adding $5$ to both sides gives $2x = %s$, and dividing by $2$ gives $x = 7$.\n"
+    assert "2x = 18" in mathcheck.quiz_problems(quiz % 18)[0]["message"]
+    assert mathcheck.quiz_problems(quiz % 14) == []
+    assert mathcheck.quiz_problems((quiz % 14).replace("$x = 7$: adding", "$x = 2$: adding"))
+
+
+def test_sums_said_in_words_are_read_whole():
+    for right in ("4x^{1/3} gives 4 times 1/3 = 4/3, and", "so 3 times 1/8 = 3/8.", "6 times 16 = 96", "1/3 of 4/5 = 4/15", "half of 3/4 = 3/8",
+                  "12 divided by 5 = 2.4", "9 times (-2) = -18", "7 minus 10 = -3", "20 plus 1/2 = 20.5"):
+        assert arithmetic_problems(right) == [], right
+    for wrong in ("4 times 1/3 = 5/3", "9 times (-2) = 18", "7 minus 10 = 3", "the value of 3 + 4 = 8"):
+        assert arithmetic_problems(wrong), wrong
+
+
+def test_a_root_that_is_not_the_whole_number_said():
+    for wrong in (r"giving $\frac{1}{16^{1/5}} = \frac{1}{2}$.", r"$\frac{1}{16^{\frac{1}{5}}} = \frac{1}{2}$", r"$16^{1/5} = 2$", r"$16^{0.2} = 2$"):
+        assert arithmetic_problems(wrong), wrong
+    for right in (r"$\frac{1}{16^{1/4}} = \frac{1}{2}$", r"$32^{\frac{1}{5}} = 2$", r"$16^{0.2} \approx 1.74$", r"$16^{0.2} = 1.74$", r"$2^{5.3219} = 40$", r"$8^{\frac{2}{3}} = 4$", r"$\frac{1}{4^{\frac{3}{2}}} = \frac{1}{8}$"):
+        assert arithmetic_problems(right) == [], right

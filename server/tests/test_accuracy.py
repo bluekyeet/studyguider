@@ -250,3 +250,13 @@ def test_a_correction_the_passage_already_makes_is_not_a_fault_and_recall_is_not
     assert accuracy._ask(lambda *a, **k: json.dumps(said), accuracy.STATEMENTS, {}) == []
     recall = "### Your Turn 4\nWithout looking back at your notes, write down the key ideas of this lesson, each with one example of your own."
     assert accuracy.sections(recall) == []
+
+
+def test_a_root_that_does_not_come_out_is_a_fault_of_the_question():
+    from accuracy import proved_faults
+    ask = "Simplify the expression $\\left(\\frac{%sx^7}{2x^3}\\right)^{%s}$ completely."
+    assert "root of order 5 of 16" in proved_faults({"question": ask % (32, "-0.2")})[0]
+    for fine in ((64, "-0.2"), (32, "-0.25"), (32, "-\\frac{3}{4}"), (16, "-0.5")):
+        assert proved_faults({"question": ask % fine}) == []
+    assert proved_faults({"worked_example": ask % (162, "-0.25")}) == [] and proved_faults({"worked_example": ask % (6, "-0.25")})
+    assert proved_faults({"question": "Simplify $\\left(64w^{12}\\right)^{-\\frac{1}{4}}$."})

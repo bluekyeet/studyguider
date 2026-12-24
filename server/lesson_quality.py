@@ -111,7 +111,7 @@ def collapse_citations(text):
 # Second thoughts left in the text: "vertex at (0,3)—wait, let's be precise: ...".
 _DRAFT_TEXT = re.compile(r"(?i)\bautomated (?:note|message|reply|response|reference)s? (?:address|answer|respond|for|to)\w*|\bOCR\b|\bgeneral (?:student|learner) (?:queries|questions)\b|"
                          # Round 34's graphs told the learner that an answer to their own question was "an automated note addressing general student queries".
-                         r"\bwait,? (?:let(?:'|’)?s|let us|let me|that(?:'|’)?s|no\b|actually)|\blet me (?:re-?check|recalculate|correct)\b|"
+                         r"\bwait: |\bwait,? (?:let(?:'|’)?s|let us|let me|that(?:'|’)?s|no\b|actually)|\blet me (?:re-?check|recalculate|correct)\b|"
                          r"\bactually,? (?:that(?:'|’)?s|no\b)|\boops\b|"
                          # Round 20's graphs worked examples found a negative time, then "Let us re-examine ... Corrected Step 3";
                          # another's table was not quadratic: "Let us re-verify ... Let us rewrite this worked example cleanly".
@@ -160,9 +160,15 @@ def undouble(text):
     return re.sub(r"(?<!\$)\$(?!\$)[^$\n]+\$", lambda m: single(m[0]), text)
 
 
+# Round 36's programming put "*Learning Outcome:* LO1 (Write and debug small programs)" under all five Your Turns.
+_OUTCOME_LINE = re.compile(r"(?im)^[ \t]*(?:[-*+][ \t]+)?[*_]{0,2}learning outcomes?[*_]{0,2}:[*_]{0,2}[ \t]*[*_]{0,2}LO[ \t]?\d[^\n]*(?:\n|\Z)|"
+                           # and "*Answer format:* ... the correction line `word[2] = '\0';`", which is the answer.
+                           r"^[ \t]*(?:[-*+][ \t]+)?[*_]{0,2}answer format[*_]{0,2}:[^\n]*`[^`\n]*;[ \t]*`[^\n]*(?:\n|\Z)")
+
+
 def strip_grade_tags(text):
     """Drop '(Achieved)' or '[Merit/Excellence]' tags after questions: round 7 tagged its practice with them despite the prompt."""
-    return _GRADE_TAG.sub("", text)
+    return _OUTCOME_LINE.sub("", _GRADE_TAG.sub("", text))
 
 
 # Round 32's mechanics ended an answer "T = 0.633 s (general knowledge for rounding)", and the learner asked what it meant.
