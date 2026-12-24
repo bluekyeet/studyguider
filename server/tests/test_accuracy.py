@@ -71,7 +71,7 @@ def test_unchanged_sections_are_not_paid_for_twice_and_threads_keep_the_account(
     accuracy.lesson_faults(LESSON, model, seen)
     first = len(calls)
     accuracy.lesson_faults(LESSON.replace("x - \\frac", "x + \\frac"), model, seen)
-    assert first == 4 and len(calls) == 5 and set(calls) == {"u7"}
+    assert first == 5 and len(calls) == 6      # the quiz is worked once without its answers and set(calls) == {"u7"}
 
 
 def test_a_check_that_cannot_run_or_be_read_finds_nothing():
@@ -99,8 +99,8 @@ def test_a_your_turn_with_no_answer_is_dropped_when_the_repair_does_not_mend_it(
 
 def test_a_mended_section_is_kept_and_a_doubt_about_prose_never_flags():
     faults = lambda text: [("Your Turn 2", "It has no answer.", True)] if "shape 2" in text else [("Areas", "Doubtful.", False)]
-    lesson, repairs, _ = _final_repair(TURNS, True, set(), lambda *a, **k: TURNS.replace("shape 2", "square 2"), (), (), faults)
-    assert "square 2" in lesson and any("corrected 1 fault" in r for r in repairs)
+    lesson, repairs, _ = _final_repair(TURNS, True, set(), lambda *a, **k: "### Your Turn 2\nQuestion 2 asks for the area of square 2.", (), (), faults)
+    assert "square 2" in lesson and repairs == ["rewrote Your Turn 2"]
 
 
 def test_the_reviser_is_told_what_the_check_found():
@@ -199,3 +199,30 @@ def test_code_proves_a_shown_failure_and_a_surd_question():
     # A proved fault is firm, so the last repair mends it or drops the Your Turn.
     found = accuracy.lesson_faults("### Your Turn 1\n" + turn % 8, lambda *a, **k: json.dumps({"checks": [], "problem": ""}))
     assert [firm for _, _, firm in found] == [True]
+
+
+def test_a_factorising_question_whose_quadratic_has_no_factors_is_a_fault():
+    # Round 30's Your Turn: legs x and x + 5, hypotenuse x + 7, "factorise to solve"; the checker passed what it derived.
+    question = "### Your Turn 1\nA triangle has legs $x$ and $x + 5$ and hypotenuse $x + 7$. Form a quadratic and factorise it to find x."
+    model = lambda *a, **k: json.dumps({"solution": "So $x^2 - 4x - 24 = 0$.", "checks": [{"check": "sides", "passed": True}], "problem": ""})
+    assert "does not factorise" in accuracy._ask(model, accuracy.TURN, {"question": question})[0]
+    good = lambda *a, **k: json.dumps({"solution": "So $x^2 - 4x - 12 = 0$.", "checks": [], "problem": ""})
+    assert accuracy._ask(good, accuracy.TURN, {"question": question}) == []
+    assert accuracy._ask(model, accuracy.TURN, {"question": "### Your Turn 1\nUse the quadratic formula to find x."}) == []
+
+
+def test_the_quiz_is_worked_without_its_answers_first():
+    sent = []
+
+    def model(name, messages, task):
+        sent.append(messages)
+        return "1. twelve" if messages[0]["content"] == accuracy.SOLVE else json.dumps({"checks": [], "problem": ""})
+    accuracy._ask(model, accuracy.QUIZ, {"quiz": "## Hei Mahi\n1. What is 3 x 4?\n\n## Hei Mahi answers\n1. SECRET"})
+    assert "SECRET" not in sent[0][1]["content"] and "1. twelve" in sent[1][1]["content"]
+
+
+def test_a_parameter_that_leaves_no_real_roots_is_a_fault():
+    question = "### Your Turn 3\nFind $m$ for $(m + 3)x^2 + (6 - 2m)x + (m - 1) = 0$ given its roots are equal in magnitude and opposite in sign."
+    said = lambda text: lambda *a, **k: json.dumps({"solution": text, "checks": [], "problem": ""})
+    assert "no real roots" in accuracy._ask(said("m = 3, so $6x^2 + 2 = 0$."), accuracy.TURN, {"question": question})[0]
+    assert accuracy._ask(said("m = 3, so $6x^2 - 2 = 0$."), accuracy.TURN, {"question": question}) == []

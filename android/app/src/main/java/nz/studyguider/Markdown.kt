@@ -33,7 +33,7 @@ fun withoutSourceMarkers(text: String): String {
         .replace(Regex("(?:[,;]\\s*)?(?:(?:resource|source|evidence)\\s+id:?\\s*)?`$uuid`(?:\\s*[,;]\\s*(?:pp?\\.|pages?)\\s*\\d+(?:\\s*[-–,]\\s*\\d+)*)?", RegexOption.IGNORE_CASE), "")
     val tagged = named.replace(Regex("[ \\t]*[\\[(](?:`?$uuid`?|S\\d+)\\s*[,;]\\s*[a-z]+(?:_[a-z]+)+\\s*[\\])]", RegexOption.IGNORE_CASE), "")
     // "[uuid, page 8, uuid, page 6]" left "[, page 8, , page 6]" when only "p. 8" was known.
-    val citationsRemoved = tagged.replace(Regex("[ \\t]*[\\[(]`?$uuid`?(?:\\s*[,;]\\s*(?:`?$uuid`?|(?:pp?\\.?|pages?)\\s*\\d+(?:[–-]\\d+)?))*\\s*[\\])]", RegexOption.IGNORE_CASE), "")
+    val citationsRemoved = tagged.replace(Regex("[ \\t]*[\\[(]`?$uuid`?(?:\\s*[,;]\\s*(?:`?$uuid`?|(?:pp?\\.?|pages?)?\\s*\\d+(?:[–-]\\d+)?))*\\s*[\\])]", RegexOption.IGNORE_CASE), "")
         .replace(Regex("`?$uuid`?", RegexOption.IGNORE_CASE), "")
     // A citation that names the file instead of its id: "(Phy_91170_Waves.pdf, p. 6)".
     val extension = "(?:pdf|pptx?|docx?|xlsx?|png|jpe?g|txt)"
@@ -42,7 +42,7 @@ fun withoutSourceMarkers(text: String): String {
     // A citation whose id was removed on its own leaves only its page behind: "(, p. 1)".
     val pagesOnly = Regex("[ \\t]*[(\\[]\\s*(?:,?\\s*(?:pp?\\.|pages?)\\s*\\d+(?:\\s*[-–,]\\s*\\d+)*\\s*;?\\s*)+[)\\]]", RegexOption.IGNORE_CASE)
     return citationsRemoved.replace(fileCitation, "").replace(pagesOnly, "").replace(
-    Regex("[ \\t]*[\\[(]S\\d+(?:\\s*(?:,|;)?\\s*(?:pp?\\.?\\s*\\d+(?:[–-]\\d+)?|S\\d+))*\\s*[\\])]", RegexOption.IGNORE_CASE),
+    Regex("[ \\t]*[\\[(]S\\d+(?:\\s*[,;]?\\s*(?:pp?\\.?\\s*\\d+(?:[–-]\\d+)?|S\\d+)|\\s*[,;]\\s*\\d+(?:[–-]\\d+)?)*\\s*[\\])]", RegexOption.IGNORE_CASE),
     "",
     )
 }

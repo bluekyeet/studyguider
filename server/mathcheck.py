@@ -394,6 +394,9 @@ def derivative_problems(text):
                 if not named:
                     continue
                 letter, order = named
+                # Round 30's question gave f(x) and the learner wrote dy/dx: with one function about, both name it.
+                if order and letter not in known and len(known) == 1 and {letter, *known} == {"f", "y"}:
+                    letter = next(iter(known))
                 for piece in pieces[1:]:
                     tree = function_of_x(piece)
                     if tree is None:
@@ -905,6 +908,54 @@ def typed_maths(text):
     return "\n".join(lines)
 
 
+def stationary_problems(text):
+    """A derivative set to zero with one of its signs changed: round 30's learner found f'(x) = -x^-2 - 27x^-4, then solved
+    "-x^-2 + 27x^-4 = 0" and was marked correct for a stationary point that does not exist."""
+    problems, slopes = [], []
+    unsigned = lambda side: re.sub(r"(?<![\^{(])\s*[+\-]\s*|\s+", "|", side.strip()).strip("|").replace("||", "|")
+    for line in (text or "").splitlines():
+        for math_text in re.findall(r"\$\$?([^$]+)\$\$?", line):
+            pieces = re.sub(r"\\[,;:! ]", " ", math_text).split("=")
+            if len(pieces) < 2:
+                continue
+            named = _derivative_name(pieces[0])
+            if named and named[1] and pieces[-1].strip() != "0":
+                slopes = [(piece, function_of_x(piece)) for piece in pieces[1:]]
+            elif pieces[-1].strip() == "0":
+                for piece in pieces[:-1]:
+                    tree = function_of_x(piece)
+                    for slope, first in slopes:
+                        if tree is None or first is None or unsigned(piece) != unsigned(slope) or "|" not in unsigned(slope):
+                            continue
+                        pairs = [(_at(first, x), _at(tree, x)) for x in _SAMPLES]
+                        pairs = [(a, b) for a, b in pairs if a is not None and b is not None]
+                        differ = lambda sign: sum(abs(a - sign * b) > 1e-6 * max(1.0, abs(a)) for a, b in pairs) * 2 > len(pairs)
+                        if len(pairs) >= 3 and differ(1) and differ(-1):
+                            problems.append({"claim": f"{piece.strip()} = 0", "computed": None, "stated": None,
+                                             "message": f"The working finds the derivative ${slope.strip()}$ but then solves "
+                                                        f"${piece.strip()} = 0$: a sign changed between the two."})
+    return problems[:1]
+
+
+def bracket_problems(text):
+    """A sum inside a bracket worked out wrongly from one step to the next: round 30's "e^(-5)(6 - 3 x 2.5) = e^(-5)(6 - 5.5)" was
+    marked correct. Steps are compared only when they are the same but for one bracket that holds numbers alone."""
+    problems = []
+    for line in re.sub(r"(?<=\d)[ \t]+x[ \t]+(?=\d)", " * ", text or "").splitlines():
+        steps = [re.sub(r"\s+", " ", s).strip(" $") for s in line.split("=")]
+        for before, after in zip(steps, steps[1:]):
+            inner = lambda s: [m for m in re.finditer(r"\(([^()]*)\)", s)]
+            for a, b in zip(inner(before), inner(after)):
+                same = re.sub(r"\s", "", before[:a.start()][-12:]) == re.sub(r"\s", "", after[:b.start()]) [-12:] and before[a.end():].strip() == after[b.end():].strip()
+                first, second = evaluate(plain(a[1])), evaluate(plain(b[1]))
+                if same and before[:a.start()].strip() and a[1] != b[1] and _has_operator(plain(a[1])) and first is not None and second is not None \
+                        and abs(first - second) > 0.02 * max(1.0, abs(first)):
+                    problems.append({"claim": f"({a[1]}) = ({b[1]})", "computed": None, "stated": None,
+                                     "message": f"The working goes from ({a[1].strip()}) to ({b[1].strip()}), but the first comes to "
+                                                f"{_number(first)} and the second to {_number(second)}."})
+    return problems[:2]
+
+
 def answer_problems(question, answer):
     """Code-checked errors in a learner's working, as sentences for the marker. The question comes first, so a derivative in the
     answer is checked against the function the question gives; an error already in the question is not the learner's, nor is a
@@ -918,6 +969,7 @@ def answer_problems(question, answer):
                      if not re.search(r"(?i)mistake|\bwrong|incorrect|\berror|instead of|first wrote|at first|\bslip", line))
     typed = typed_maths(kept)
     problems = arithmetic_problems((question or "") + "\n" + typed) + solve_problems((question or "") + "\n" + typed)
+    problems += stationary_problems(typed) + bracket_problems(typed)
     # Round 23's learner wrote "I worked (-2)^2 as -4 here" and carried the -4 on: a value worked as another is a claim too.
     for match in re.finditer(r"(?i)\b(?:worked(?: out)?|took|calculated|used)\s+([\d(][^\s,;$]*)\s+as\s+(-?\d+(?:\.\d+)?)\b", typed):
         computed = evaluate(plain(match[1]))
@@ -957,6 +1009,8 @@ def issues(text):
     """Arithmetic problems as review issues for a writer, in the reviewer's form."""
     # "**Mistake:** ... such as writing $-6 \\times -3 = -18$. **Correction:** ..." shows the wrong sum on purpose.
     text = re.sub(r"(?i)\bmistake\b[^\n]*?(?=\bcorrect|\binstead\b|\bshould\b|\n|\Z)", "mistake ", text or "")
+    # So does "You asked whether $-4 \\times -5$ equals $-20$ or $+20$."
+    text = re.sub(r"(?i)\byou (?:also )?asked (?:whether|if)\b[^\n]*?[.?](?=\s|\Z)", "", text)
     return ["Arithmetic error: " + sentence + " Correct the working and everything that depends on it." for sentence in describe(arithmetic_problems(text))]
 
 

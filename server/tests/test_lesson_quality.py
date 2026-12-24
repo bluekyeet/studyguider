@@ -830,9 +830,8 @@ def test_the_last_repair_gives_a_repeated_worked_example_new_numbers(monkeypatch
     monkeypatch.setattr(lesson_quality, "formula_issues", lambda text: [])
     earlier = "### Your Turn 1\nSolve $3x^2 - 10x + 8 = 0$.\n"
     lesson = (HEI_MAHI + "## Explanation\nSolve.\n### Worked Example 1\nSolve $3x^2 - 10x + 8 = 0$.\n" + practice_sections(3))
-    fresh = lesson.replace("3x^2 - 10x + 8 = 0", "5x^2 - 11x + 2 = 0")
-    fixed, repairs, _ = lesson_quality._final_repair(lesson, True, set(), lambda *a, **k: fresh, [earlier], ())
-    assert "5x^2 - 11x + 2 = 0" in fixed and repairs == ["gave new numbers to 1 repeated worked example(s)"]
+    fixed, repairs, _ = lesson_quality._final_repair(lesson, True, set(), lambda *a, **k: "### Worked Example 1\nSolve $5x^2 - 11x + 2 = 0$.", [earlier], ())
+    assert "5x^2 - 11x + 2 = 0" in fixed and repairs == ["rewrote Worked Example 1"]
 
 
 def test_a_problem_set_again_without_left_and_right_is_a_repeat():
@@ -853,3 +852,79 @@ def test_the_last_repair_drops_a_your_turn_that_gives_a_wrong_factorisation(monk
                                            "factorisation starts with $(2x + 1)(x^2 - 3x - 10) = 0$.")
     fixed, repairs, _ = lesson_quality._final_repair(lesson, True, set(), lambda *a, **k: lesson, [], ())
     assert "40x" not in fixed and "dropped Your Turn 3" in repairs[-1]
+
+
+RECALL_TURN = "\n### Your Turn 4\nWithout looking back, write the key ideas of this lesson.\n## Summary\nDone.\n"
+
+
+def plain_lesson(examples, turns=3):
+    return (HEI_MAHI + "## Explanation\nSolve.\n" + "".join(f"### Worked Example {i}: Case {i}\n{body}\n" for i, body in enumerate(examples, 1))
+            + "\n".join(f"### Your Turn {i}\nQuestion {i}." for i in range(1, turns + 1)) + RECALL_TURN)
+
+
+def test_an_unreadable_verdict_is_asked_for_again_and_a_dropped_call_is_retried():
+    # Round 30's day 4 differentiation went out unreviewed because one reply could not be read.
+    replies = iter([RuntimeError("dropped"), "not json", '{"pass": true, "issues": []}', synthetic_lesson(), '{"pass": true, "issues": []}'])
+
+    def model(name, messages, task):
+        reply = next(replies)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+    assert review_and_revise(synthetic_lesson(), {}, model)[2] == "passed"
+
+
+def test_a_verdict_quoting_latex_or_wrapped_in_words_is_read():
+    from lesson_quality import _read_verdict
+    assert _read_verdict('Here it is:\n{"pass": false, "issues": ["\\sqrt{12} and \\(x\\) are wrong"]}')["issues"] == ["\\sqrt{12} and \\(x\\) are wrong"]
+
+
+def test_a_failed_review_still_takes_out_what_is_known_to_be_wrong():
+    def model(name, messages, task):
+        raise RuntimeError("down")
+    lesson, review, status = review_and_revise(plain_lesson(["Add.", "Take away.", "Divide."]), {}, model,
+                                               faults=lambda t: [("Your Turn 2", "No answer.", True)] if "Question 2." in t else [])
+    assert status == "unavailable" and "Question 2." not in lesson and "Question 3." in lesson
+
+
+def test_an_example_still_wrong_after_its_rewrite_is_taken_out(monkeypatch):
+    # Round 30's day 3 mechanics: "Wait, looking at the numbers ..." went out in a worked example.
+    import lesson_quality
+    monkeypatch.setattr(lesson_quality, "formula_issues", lambda text: [])
+    lesson = plain_lesson(["Add.", "Take away. Wait, let me recalculate.", "Divide."])
+    fixed, repairs, _ = lesson_quality._final_repair(lesson, True, set(), lambda *a, **k: "no use", (), ())
+    assert "Wait" not in fixed and "### Worked Example 2: Case 3" in fixed and any("still wrong" in r for r in repairs)
+    # The rewrite is kept when it mends the section, and nothing else changes.
+    mended = "### Worked Example 2: Case 2\nTake away, carefully."
+    fixed, repairs, _ = lesson_quality._final_repair(lesson, True, set(), lambda *a, **k: mended, (), ())
+    assert fixed == lesson.replace("Take away. Wait, let me recalculate.\n", "Take away, carefully.\n\n") and repairs == ["rewrote Worked Example 2: Case 2"]
+
+
+def test_a_quiz_question_whose_answer_stays_wrong_is_dropped():
+    from lesson_quality import _drop_quiz_item
+    quiz = ("## Hei Mahi\n1. A?\n2. B?\n3. C?\n4. D?\n\n## Hei Mahi answers\n1. a\n2. b: $2x$\n3. c\n4. d\n\nYou asked why.\n\n## Next\nText.\n")
+    assert _drop_quiz_item(quiz, 2) == ("## Hei Mahi\n1. A?\n2. C?\n3. D?\n\n## Hei Mahi answers\n1. a\n2. c\n3. d\n\nYou asked why.\n\n## Next\nText.\n")
+    assert "You asked why." in _drop_quiz_item(quiz, 4) and "4." not in _drop_quiz_item(quiz, 4)
+    short = quiz.replace("4. D?\n", "").replace("4. d\n", "")
+    assert _drop_quiz_item(short, 2) == short
+
+
+def test_a_missing_free_recall_question_is_added(monkeypatch):
+    import lesson_quality
+    monkeypatch.setattr(lesson_quality, "formula_issues", lambda text: [])
+    lesson = plain_lesson(["Add.", "Divide."]).replace(RECALL_TURN, "\n## Summary\nDone.\n")
+    fixed, repairs, _ = lesson_quality._final_repair(lesson, True, set(), None, (), ())
+    assert "### Your Turn 4\nWithout looking back" in fixed and fixed.index("Your Turn 4") < fixed.index("## Summary")
+    assert repairs == ["added the free-recall Your Turn"]
+
+
+def test_a_your_turn_on_a_worked_examples_function_is_a_copy():
+    # Round 30's day 2 differentiation passed with $f(x) = x^3 - 3x$ worked and then set.
+    lesson = plain_lesson(["Find the stationary points of $f(x) = x^3 - 3x$."]).replace("Question 2.", "Find the stationary points of $f(x) = x^3 - 3x$.")
+    assert any(i.startswith("Your Turn 2 repeats") for i in practice_issues(lesson))
+    assert not practice_issues(lesson.replace("$f(x) = x^3 - 3x$.\n### Your Turn 3", "$f(x) = x^3 - 27x$.\n### Your Turn 3"))
+
+
+def test_double_escaped_money_is_mended():
+    from lesson_quality import _tidy
+    assert _tidy("## One\nA fee of $\\\\$40$ plus $\\\\$15$ a day.") == "## One\nA fee of $\\$40$ plus $\\$15$ a day."

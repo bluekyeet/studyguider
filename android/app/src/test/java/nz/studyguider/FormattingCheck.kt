@@ -30,6 +30,11 @@ fun main() {
     check(withoutSourceMarkers("(\"Demonstrate\", Resource ID: `3206fc65-14f9-4563-a428-f7c18863a105`, p. 1)") == "(\"Demonstrate\")")
     check(withoutSourceMarkers("the index rule (evidence ID: abc3458d-b975-4d7f-8d04-35513966b94f, pages 1–2).") == "the index rule.")
     check(withoutSourceMarkers("see (Data booklet, p. 4) ok") == "see (Data booklet, p. 4) ok")
+    // Round 30 cited a bare page number, and the app showed "[S1, 7]".
+    check(withoutSourceMarkers("calculus [S1, 1-6; S2, 1]. A bracket [S1, 7].") == "calculus. A bracket.")
+    check(withoutSourceMarkers("calculus [5d374a3f-74f2-412a-8f6a-b582963eb2e0, 7].") == "calculus.")
+    check(withoutSourceMarkers("the point (3, 7) and [2, 5]") == "the point (3, 7) and [2, 5]")
+    check(KaTeX.toHtml("a fee of ${'$'}\\\\${'$'}40${'$'} a day").contains("data-tex=\"\\${'$'}40\""))
     check(scienceText("Ca(OH)2 and Fe2O3 and 91164 Q1") == "Ca(OH)₂ and Fe₂O₃ and 91164 Q1")
     check(scienceText("keep ${'$'}H2O${'$'} as is") == "keep ${'$'}H2O${'$'} as is")
 }

@@ -268,7 +268,8 @@ SECOND_MARKER = (
     "(for V = p + qt, V at t = 0 is p, not q). When that comes out different the statement is "
     "false: never excuse it as simplified, common or matching a formula without the added term. A sum of rounded values whose "
     "result carries figures from the unrounded ones (4.37 - 2.16 = 2.214) is rounding, so it is true. A statement right for the "
-    "ordinary situation it describes is true: do not look for another situation where it would differ. Check a "
+    "ordinary situation it describes is true: do not look for another situation where it would differ. An example with other numbers "
+    "than the lesson's is not false for that. Check a "
     "stated fact, default or rule against the lesson. 3. List each "
     "part the question explicitly asks for that the answer leaves out entirely. Wording, style, brevity, rounding on the "
     "way and ideas the question does not ask for are never missing. A question that asks for key ideas is answered by "
@@ -367,7 +368,8 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
                 # worked example, and for leaving out substituting W^2, which it said.
                 "Before calling anything missing, look for it in the answer in any wording, and never fault wording the lesson "
                 "itself uses. A free-recall answer that states each idea correctly in the learner's own words is correct, and correct ideas "
-                "from earlier lessons in it are not an error. "
+                "from earlier lessons in it are not an error. A true statement the question did not ask for never lowers the verdict "
+                "and is never something to take out. An example of the learner's own need not be the lesson's: test it on its own terms. "
                 "Praise only what the answer shows. "
                 # Round 20's assert recall answer added "the assert message is what shows the segmentation fault" and was called
                 # correct, and the top-of-loop answer FR = Fc - Fg was called swapped though the lesson says the same.
@@ -376,6 +378,12 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
                 "when a bracket is subtracted. Before saying the answer disagrees with the lesson, find the lesson's own line and "
                 "quote it exactly; when the lesson says what the learner wrote, the learner is right. Begin with Correct only when "
                 "nothing is missing or wrong. "
+                # Round 30 called one wrong sign on the last line Incorrect, and an answer whose method was right throughout
+                # Incorrect for the value it carried in.
+                "Incorrect is for a wrong method, or an answer mostly wrong or missing. When the method is right and there is one slip "
+                "(a sign, a sum, a miscopied term, one false sentence), the answer is partly correct, whatever that slip then "
+                "changes. Marks are lost once for a slip: later steps that follow correctly from it, or from an earlier Your Turn, are right. "
+                "Compare each line of working with the line above it, term by term with its sign, before calling it right. "
                 # Round 23's learner wrote "I worked (-2)^2 as -4 here", carried the -4 to a = -4, and was praised for correcting it.
                 "A slip the learner points out is still an error when the later working uses the wrong value: check that every later "
                 "step uses the corrected value before crediting a correction. "
@@ -454,7 +462,7 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
         # Round 21's marker called a correct 20.8 m Incorrect, worked it out again in the feedback ("Wait, let's re-evaluate
         # ... this answer is Correct") and kept the header; another called a correct 6r^2/5 wrong for an L = 2W it never wrote.
         doubt = draft_feedback(reply)
-        if doubt or (not found and verdict(reply) not in ("", "correct")):
+        if doubt or not verdict(reply) or (not found and verdict(reply) != "correct"):
             reply = model_mark(model_reply, model_reply_vision, "education", messages + [
                 {"role": "assistant", "content": reply},
                 {"role": "user", "content": (f"Your feedback works the marking out again partway through ({doubt[:300]}). " if doubt
@@ -463,7 +471,8 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
                  "results the answer is never incorrect. " if agree and all(agree.values()) else "")
                  + "Check your verdict: for each error you named, quote the learner's own words where it occurs and "
                  "recompute that step. Keep each error you can find in the learner's answer, drop any you cannot, and begin with "
-                 "the verdict that follows. Reply with the final feedback only, with no rechecking in it, written to the "
+                 "the verdict that follows: a right method with one slip is partly correct, however much the slip changes later, and "
+                 "so is working that follows correctly from a wrong value found in an earlier Your Turn. Reply with the final feedback only, with no rechecking in it, written to the "
                  "learner as you, never about the learner, the prompt or your feedback."}],
                 "lesson-answer-check", image) or reply
             # Round 23's rewrite still had "Wait, let us recompute strictly" in it, so a draft left in is sent back once more.

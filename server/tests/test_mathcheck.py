@@ -444,3 +444,34 @@ def test_numbers_multiplied_out_beside_a_letter_are_checked():
     assert mathcheck.issues(key % "24x - 12") == []
     for fine in ("$3(2)x = 5x + 4$", "$3(2)x = 12$", "$2(3)x + 1 = 6x + 1$", "**Mistake:** writing $12(2)x - 12(1) = 24x - 6$"):
         assert mathcheck.substitution_problems(fine) == [], fine
+
+
+def test_a_sign_changed_between_a_derivative_and_solving_it_is_found():
+    from mathcheck import answer_problems
+    q = "Find the stationary points of $f(x) = x^{-1} + 9x^{-3}$ for $x > 0$."
+    found = answer_problems(q, "f'(x) = -x^-2 - 27x^-4\nSet to zero: -x^-2 + 27x^-4 = 0")
+    assert any("a sign changed" in f for f in found)
+    assert not answer_problems(q, "f'(x) = -x^-2 - 27x^-4\nSet to zero: -x^-2 - 27x^-4 = 0")
+    assert not answer_problems("Find where $y = x^3 - 12x$ is flat.", "dy/dx = 3x^2 - 12\nso 3x^2 - 12 = 0, giving x = 2 or x = -2")
+    assert not answer_problems("Find where $y = 12x - x^3$ is flat.", "dy/dx = 12 - 3x^2\nmultiply by -1: -12 + 3x^2 = 0")
+
+
+def test_a_bracket_worked_out_wrongly_from_step_to_step_is_found():
+    from mathcheck import answer_problems
+    found = answer_problems("", "f(2.5) = e^(-5)(6 - 3 x 2.5) = e^(-5)(6 - 5.5) = 0.5e^(-5)")
+    assert any("comes to -1.5" in f for f in found)
+    assert not answer_problems("", "f(2.5) = e^(-5)(6 - 3 x 2.5) = e^(-5)(6 - 7.5) = -1.5e^(-5)")
+    assert not answer_problems("", "A = 2(3 + 4) = 2(7) = 14")
+
+
+def test_a_sum_quoted_from_the_learners_question_is_not_an_error():
+    from mathcheck import issues
+    assert not issues("You asked whether $-4 \\times -5$ equals $-20$ or $+20$. It equals $+20$.")
+    assert issues("You asked why. Here $-4 \\times -5 = -20$.")
+
+
+def test_a_derivative_named_dy_dx_is_checked_against_f_of_x():
+    from mathcheck import answer_problems
+    q = "Find the derivative of $f(x) = \\frac{x^2 - 4}{2x + 1}$."
+    assert answer_problems(q, "So dy/dx = (2x^2 + 2x - 4)/(2x + 1)^2.")
+    assert not answer_problems(q, "So dy/dx = (2x^2 + 2x + 8)/(2x + 1)^2.")

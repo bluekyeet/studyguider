@@ -42,6 +42,8 @@ internal fun normaliseFormulaEscapes(formula: String): String = formula.replace(
 
 /** \( ... \) and \[ ... \] are the same maths as $ ... $ and $$ ... $$; the app only reads the dollar forms. */
 internal fun normaliseMathDelimiters(text: String): String = text
+    // "$\\\\$40$": money escaped twice, which KaTeX reads as a line break and rejects.
+    .replace(Regex("\\\\\\\\\\$(?=\\d)")) { "\\$" }
     .replace(Regex("\\\\\\[(.+?)\\\\\\]", RegexOption.DOT_MATCHES_ALL)) { "\$\$" + it.groupValues[1].trim() + "\$\$" }
     .replace(Regex("\\\\\\((.+?)\\\\\\)", RegexOption.DOT_MATCHES_ALL)) { "\$" + it.groupValues[1].trim() + "\$" }
 
