@@ -615,3 +615,12 @@ def test_a_wrong_question_is_not_the_learners_fault():
     question = {"question": "Explain why the assertion fails.", "answer": "My trace gives 14, so it passes and I found no bug."}
     assert api.post("/lessons/1/check", json=question).json()["feedback"].startswith("**Correct.**")
     assert not answer_media._QUESTION_WRONG.search("Your answer to the question is incorrect. The question asks for the claim to be tested.")
+
+
+def test_a_failure_that_does_not_happen_is_settled_in_code():
+    api = client(Images(), model_reply=lambda model, messages, task: "**Partly correct**\n\nYou must still say how to change the loop.")
+    question = {"question": "```c\nint main() { assert(2 + 2 == 4); return 0; }\n```\nExplain why the assertion fails.",
+                "answer": "2 + 2 is 4, so the assertion passes and there is no bug."}
+    assert api.post("/lessons/1/check", json=question).json()["feedback"].startswith("**Correct.** You are right, and the question has a mistake")
+    question["answer"] = "It fails because 2 + 2 is 5."
+    assert api.post("/lessons/1/check", json=question).json()["feedback"].startswith("**Partly correct")

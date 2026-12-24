@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 import answer_forms
 import mathcheck
 import mathtext
-from cprogram import describe, programs
+from cprogram import describe, programs, saw_no_failure
 from lesson_quality import fix_log_rounding, undouble
 
 # The slashes may be escaped: an exam answer with parts is a JSON document, and the Android app's JSON writer (org.json)
@@ -759,6 +759,12 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
         start = called_correct(reply)
         if start and named_fault(reply):
             reply = "**Partly correct.** " + re.sub(r"^[.!:*_]*\s*", "", reply[start.end():])
+        # Told that the question was wrong, the marker still said Partly correct in two tries of three, once for not changing a right loop.
+        does = saw_no_failure(body.question, payload["answer"])
+        if does and not found and verdict(reply) != "correct":
+            reply = ("**Correct.** You are right, and the question has a mistake: it says the assertion fails, but it does not. Worked through, "
+                     + does + "\n\n**What is missing or wrong:** nothing in your answer. There is no bug to fix here.\n\n"
+                     "**Next step:** trust a trace you have checked, even when a question says otherwise, and go on to the next question.")
         # "$5x^{\\\\frac{1}{3}}$": a doubled backslash inside a line's maths is JSON escaping left in, not a new line.
         reply = without_leaks(fix_log_rounding(undouble(without_faulted_praise(one_slip(reply)))))
         return {"feedback": reply.strip()[:20000], "notice": "AI feedback, not a verified mark."}

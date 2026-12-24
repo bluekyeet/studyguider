@@ -1,4 +1,4 @@
-from cprogram import ask_what_it_does, describe, program_faults, run_c
+from cprogram import ask_what_it_does, describe, program_faults, run_c, saw_no_failure
 
 LOOP = """#include <stdio.h>
 #include <assert.h>
@@ -56,3 +56,12 @@ def test_a_program_that_does_not_do_what_is_said():
     assert program_faults(shown % (LOOP, "Score Verified")) == []
     assert "prints 'Score Verified'" in program_faults(shown % (LOOP, "Passed"))[0]
     assert "is false" in program_faults(shown % (LOOP.replace("14", "15"), "Score Verified"))[0]
+
+
+def test_a_learner_who_sees_that_the_question_is_wrong():
+    ask = "### Your Turn 2\n```c\n%s```\nExplain why the assertion fails and fix it.\n"
+    said = "My trace gives 14 == 14, so the assertion does NOT fail and I could not find a bug to fix."
+    assert "every assertion passes" in saw_no_failure(ask % LOOP, said)
+    assert saw_no_failure(ask % LOOP, "It fails because i starts too high; start at 7.") == ""
+    assert saw_no_failure(ask % LOOP.replace("14", "15"), said) == ""
+    assert saw_no_failure((ask % LOOP).replace("Explain why the assertion fails and fix it.", "What does it print?"), said) == ""

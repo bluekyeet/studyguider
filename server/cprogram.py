@@ -523,6 +523,19 @@ def section_programs(lesson):
     return found
 
 
+_SAW_IT_PASS = re.compile(r"(?i)\bassert\w*[^.\n]{0,60}\b(?:pass(?:es|ed)?|holds|succeeds)\b|\b(?:does|did|do|will)(?: not|n['’]t) (?:actually )?(?:fail|abort)\b|"
+                          r"\bit (?:actually )?passes\b|\bnever fails\b|\b(?:no|not find a|not find any) bug\b|\bassert\w*[^.\n]{0,60}\bis true\b")
+
+
+def saw_no_failure(question, answer):
+    """What the question's program does, when the question asks why an assertion fails, every one passes, and the answer says so; else ""."""
+    ran = programs(question)
+    prose = re.sub(r"(?ms)^[ \t]*```.*?^[ \t]*```", " ", question)
+    if len(ran) != 1 or ran[0][0]["failed"] or not ran[0][0]["passed"] or not _SAYS_FAILS.search(prose) or not _SAW_IT_PASS.search(answer or ""):
+        return ""
+    return describe(ran[0][0])
+
+
 def ask_what_it_does(body):
     """A question that asks why an assertion fails when every one passes, asking what the program does instead: the last resort when
     rewriting has not put a bug in it."""
