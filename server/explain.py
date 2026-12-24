@@ -12,7 +12,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from accuracy import reply_faults
-from lesson_quality import collapse_citations, undouble
+from cprogram import section_programs
+from lesson_quality import collapse_citations, fix_log_rounding, stray_script, undouble
 from styles import style_for_topic
 
 
@@ -64,6 +65,9 @@ SYSTEM = (
     "worked_first, when present, is an independent working of the point the learner disputes: check it, follow it where it is right, "
     "and give its reason. earlier_replies are what you told this learner before: agree with them unless they are wrong, and if one "
     "was wrong say so plainly. "
+    # Round 35's learner showed that an assertion a question calls failing passes, and was told it might be another test's.
+    "program_results, when present, is what each program in the lesson really does, worked out in code: when a question says "
+    "otherwise, say in the first sentence that the question is wrong and the learner is right, and never look for a way to save it. "
     "learner_work is what this learner wrote for this lesson's questions; a value they ask about usually comes from there. "
     "Answer the exact thing asked, using the learner's own numbers: for 'why is it -5 and not 5', show the line that gives -5 and "
     "what 5 would give instead. "
@@ -73,6 +77,13 @@ SYSTEM = (
     "Compare the very things the question names, in the place or case it names, before anything else. "
     # Another thought they had the x term wrong in Your Turn 4, and had, but was told only that their rule was right.
     "When the learner thinks their own answer went wrong, find the line in learner_work, work it out, and say whether that line is right and what it should be. "
+    # Round 35's asked if the minus in front of 4/x^2 gets multiplied by the power, having just lost that sign, and was told no.
+    "A question about a rule usually comes from the step where the learner used it: find that step in learner_work, and answer for that step first. "
+    "The sign in front of a term is part of its coefficient, so when differentiating it is multiplied by the power too: $-4x^{-2}$ gives $(-4)(-2)x^{-3} = 8x^{-3}$. "
+    # Round 35's said NCEA needs the factored form "to secure" the marks, and next day's lesson repeated it.
+    "Never say what an exam, NCEA or a marker requires or gives marks for unless the sources say it. "
+    # Its learner asked how to check a vertex and was told to try "both values" with "a test x-value", and not what to look for.
+    "When asked for a quick check, do it on the learner's own example with numbers and say what result means right. "
     # Round 32's reply opened "No, the minus sign does not get multiplied in" and then multiplied it in.
     "When the question can be answered yes or no, work it out first, then open with the yes or no the working gives. "
     # Round 33's learner asked "up by 1.5 times each month, or by 50 percent?" and was told "Yes", keeping the mix-up they had just lost a mark for.
@@ -99,13 +110,14 @@ SETTLE = (
     "one just after: a change of sign is a maximum or minimum, the same sign on both sides is a stationary point of inflection. For "
     "two values that should match, compute each from the numbers given; when both workings are right and they still differ, the "
     "question's own numbers clash, which is the question's mistake and not friction, rounding, or a real object behaving differently. "
+    "program_results, when present, is what each program in the lesson really does, worked out in code. "
     "learner_work is what the learner wrote in this lesson: when they ask about a value without saying where it comes from, find the "
     "line of learner_work or the lesson it comes from and settle that line. End with one line 'Settled: ...' saying what is right and "
     "whether the lesson, the question's numbers or the learner is wrong. Use $...$ for maths. Keep it under 250 words.")
 
 
 # "Today's lesson used the same words as before and I still don't get it."
-_STUCK = re.compile(r"(?i)\bstill (?:do(?:n['’]t| not)|can(?:['’]t|not)|not|confus\w+|unsure|fuzzy|goes? over|a bit)\b|\b(?:didn['’]t|did not|doesn['’]t|does not) (?:make sense|help)\b|"
+_STUCK = re.compile(r"(?i)\bdon['’]t (?:really |quite |fully )?(?:get|understand|see)\b|\bstill (?:do(?:n['’]t| not)|can(?:['’]t|not)|not|confus\w+|unsure|fuzzy|goes? over|a bit)\b|\b(?:didn['’]t|did not|doesn['’]t|does not) (?:make sense|help)\b|"
                     r"\bmakes? no sense\b|\bsame (?:explanation|words|answer|thing)\b|\bover my head\b|\b(?:three|two|several|many) times\b|\bjust memori[sz]ed\b")
 
 
@@ -131,7 +143,7 @@ _INTERNAL = re.compile(r"[ \t]*[(\[](?:the )?(?:resource|lesson|source|evidence)
 def tidy_reply(answer):
     """A reply without the words of its prompt: "(resource draft, p. 1)", "the lesson draft"."""
     answer = re.sub(r"[ \t]*\(\d+, pp?\. ?\d+(?:\s*[-–,]\s*\d+)*\)", "", answer or "")    # round 34's "(3, p. 3)": a source by its number
-    return re.sub(r"(?i)\b(the|this) lesson draft\b", r"\1 lesson", _INTERNAL.sub("", collapse_citations(undouble(answer))))
+    return re.sub(r"(?i)\b(the|this) lesson draft\b", r"\1 lesson", _INTERNAL.sub("", collapse_citations(fix_log_rounding(undouble(answer)))))
 
 
 def explain_router(connect, authorised, model_reply, model_reply_stream=None):
@@ -160,6 +172,8 @@ def explain_router(connect, authorised, model_reply, model_reply_stream=None):
                 for block in re.findall(r"(?ims)^\s*```\s*(?!text|output|console|plain)[a-z+#]+\s*$(.*?)^\s*```", lesson or "")]
         if code:
             content["lesson_code_numbered"] = code
+        if ran := section_programs(lesson):
+            content["program_results"] = ran[:12]
         if paragraph:
             content["paragraph_in_focus"] = paragraph.strip()
             content["instruction"] = (
@@ -197,6 +211,8 @@ def explain_router(connect, authorised, model_reply, model_reply_stream=None):
                 answer = fresh
         # Round 28's tutor gave -3/4 for the power -3/2, called decay concave down and 6.001 very close to 0.
         faults = reply_faults(question, answer, model_reply)
+        if stray_script(answer, question, *read):
+            faults = [f"The word \"{stray_script(answer, question, *read)}\" is not English: write it in English."] + faults
         if faults:
             try:
                 fixed = model_reply("education", messages + [
@@ -209,6 +225,8 @@ def explain_router(connect, authorised, model_reply, model_reply_stream=None):
                 fixed = None
             if isinstance(fixed, str) and fixed.strip() and len(fixed) <= 100000:
                 answer = fixed
+        if stray_script(answer, question, *read):
+            answer = re.sub(r"[ \t]*" + re.escape(stray_script(answer, question, *read)), "", answer)
         return tidy_reply(answer)
 
     @router.post("/lessons/{lesson_id}/explain")
@@ -238,7 +256,7 @@ def explain_router(connect, authorised, model_reply, model_reply_stream=None):
             # Told only to check the claim, the tutor agreed with whichever side the question named last.
             try:
                 own = model_reply("education-reviewer", [{"role": "system", "content": SETTLE}, {"role": "user", "content": json.dumps(
-                    {key: payload[key] for key in ("question", "lesson", "lesson_before_this_one", "paragraph_in_focus", "learner_work") if key in payload},
+                    {key: payload[key] for key in ("question", "lesson", "lesson_before_this_one", "paragraph_in_focus", "learner_work", "program_results") if key in payload},
                     ensure_ascii=False)}], task="explain")
             except (HTTPException, OSError):
                 own = ""

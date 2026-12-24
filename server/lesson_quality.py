@@ -1,5 +1,6 @@
 """Bounded teacher/reviewer loop. Failed drafts stay saved but are not ready."""
 import json
+import math
 import re
 import subprocess
 import time
@@ -23,7 +24,7 @@ _CONTAMINATION = (
     r"(?i)\blazier alternative\s*:",
     # The prompt's own lines: round 20's graphs lesson opened "1) Learning goal, tied to the outcomes or standards in
     # learning_topic.outcomes, in plain words; ...".
-    r"\blearning_topic\.outcomes\b|\b(?:cases_already_worked|problems_already_used|earlier_lessons|learner_answers|learner_questions|completed_lessons|review_focus)\b",
+    r"\blearning_topic\.outcomes\b|\b(?:cases_already_worked|problems_already_used|programs_already_used|earlier_lessons|learner_answers|learner_questions|completed_lessons|review_focus)\b",
     # Round 20's programming Your Turns each began "Learning outcome: LO1", the course's label rather than a question.
     r"(?im)^[\s*_]*learning outcomes?[\s*_]*:[\s*_]*LO\s?\d+(?:\s*(?:,|and)\s*LO\s?\d+)*[\s*_.]*$",
 )
@@ -150,6 +151,9 @@ _GRADE_TAG = re.compile(r"[ \t]*[(\[]" + _GRADE + r"(?:\s*(?:/|-|–|to|and|or|,
 def undouble(text):
     """Maths whose LaTeX commands came back with JSON's doubled backslashes, "$\\\\frac{dx}{dt}$", with single ones; the app shows a
     doubled one as a line break and the command's name. A display block that sets out rows keeps its line breaks."""
+    # Round 35's mechanics doubled the space before each unit too: "$2.00\\ \text{kg}$".
+    text = re.sub(r"(?<!\$)\$(?!\$)[^$\n]+\$|\$\$(?:[^$]|\\\$)+\$\$",
+                  lambda m: m[0] if r"\begin" in m[0] else re.sub(r"(?<!\\)\\\\(?= \\(?:text|mathrm)\b)", r"\\", m[0]), text or "")
     single = lambda maths: re.sub(r"(?<!\\)\\\\(?=[A-Za-z])", r"\\", maths)
     text = re.sub(r"\$\$(?:[^$]|\\\$)+\$\$", lambda m: m[0] if r"\begin" in m[0] or not re.search(r"\\\\[A-Za-z]{2,}", m[0])
                   else re.sub(r"(?<!\\)\\\\(?=[A-Za-z]{2,})", r"\\", m[0]), text or "")
@@ -163,6 +167,8 @@ def strip_grade_tags(text):
 
 # Round 32's mechanics ended an answer "T = 0.633 s (general knowledge for rounding)", and the learner asked what it meant.
 _GENERAL = re.compile(r"[ \t]*\((?:this is |from )?general knowledge(?: for [^()\n]{1,40})?\)", re.I)
+# Round 35 wrote the label in front instead: "(general knowledge: consider 4 < 8 ...)" and "General knowledge: for any quadratic ...".
+_GENERAL_LEAD = re.compile(r"(?i)(\(|^[ \t]*(?:[-*][ \t]+)?|(?<=[.!?])[ \t]+)(?:\*{1,2}|_)?(?:from |this is )?general knowledge(?: note)?[ \t]*[:,](?:\*{1,2}|_)?[ \t]*(\S)", re.M)
 GENERAL_NOTE = "*Some of this section is general knowledge, not from the sources.*"
 
 
@@ -175,7 +181,8 @@ def collapse_general_knowledge(text):
         found = False
         for i in range(0, len(pieces), 2):
             pieces[i], count = _GENERAL.subn("", pieces[i])
-            found = found or bool(count)
+            pieces[i], led = _GENERAL_LEAD.subn(lambda m: m[1] + (m[2] if m[1] == "(" else m[2].upper()), pieces[i])
+            found = found or bool(count + led)
         part = "".join(pieces)
         if found and GENERAL_NOTE not in part:
             part = part.rstrip() + "\n\n" + GENERAL_NOTE + "\n\n"
@@ -233,8 +240,18 @@ def grade_label_issues(text):
     return []
 
 
+_OTHER_SCRIPT = re.compile("[\u0400-\u052f\u0590-\u06ff\u0750-\u077f\u0900-\u0dff\u0e00-\u0e7f\u1100-\u11ff\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]+")
+
+
+def stray_script(text, *known):
+    """A word in another alphabet that slipped into English text, or "": round 35's tutor wrote the Arabic for "when" in the middle of a
+    sentence on parabolas. Text with several, or about something that has them (a language course), is meant to have them."""
+    found = _OTHER_SCRIPT.findall(text or "")
+    return found[0] if 0 < len(found) <= 2 and not any(_OTHER_SCRIPT.search(k or "") for k in known) else ""
+
+
 def draft_text_issues(text):
-    found = [m.group() for m in _DRAFT_TEXT.finditer(text)]
+    found = [m.group() for m in _DRAFT_TEXT.finditer(text)] + [w for w in [stray_script(text)] if w]
     return [f"Remove the second thoughts left in the text (\"{found[0]}\"): write only the final, correct working."] if found else []
 
 
@@ -500,7 +517,9 @@ def practice_issues(text):
     maths = lambda t: [f for pair in re.findall(r"\$\$(.+?)\$\$|\$([^$]+)\$", t, re.S) for f in pair if len(f) >= 6]
     shown = {re.sub(r"\s+", "", f) for f in maths(examples_text)
              if re.search(r"[=<>]|\\[lg]eq?\b", f) and "," not in f and len(numbers(f)) >= 2 and max(numbers(f)) > 2
-             and not _general_formula(f)}
+             and not _general_formula(f)
+             # Round 35's mechanics lost a sound Your Turn for reusing $g = 9.81\text{ m s}^{-2}$: one quantity with its unit is no problem.
+             and not re.fullmatch(r"[A-Za-z\\]+(?:_\{?[^{}=]*\}?)?=-?[\d.]+(?:\\times10\^\{?-?\d+\}?)?(?:\\[ ,;:!])*\\(?:text|mathrm)\{.*", re.sub(r"\s+", "", f))}
     # Round 20's differentiation Your Turn 1 was a worked example's cubic with only the constant changed: the same working.
     near = lambda a, b: a == b or (re.sub(r"\d+", "#", a) == re.sub(r"\d+", "#", b) and len(re.findall(r"\d+", a)) >= 5
                          and sum(x != y for x, y in zip(re.findall(r"\d+", a), re.findall(r"\d+", b))) <= 1)
@@ -672,6 +691,12 @@ def _programs(text):
     return [t for t in tokens if len(t) >= 20]
 
 
+def program_names(lessons):
+    """The functions the programs of some lessons call, by name, in order: what a new program should not be again."""
+    return list(dict.fromkeys(a for lesson in lessons for code in _programs(lesson) for a, b in zip(code, code[1:])
+                              if b == "(" and re.search(r"_|[a-z][A-Z]", a) and not re.match(r"assert|print", a)))
+
+
 def _bare(tokens):
     """A program without its imports and class names: round 31's worked examples were its Your Turns' programs with "Worked"
     added to the class name and, once, the imports shown."""
@@ -731,11 +756,18 @@ def lesson_problems(text):
             and len(numbers(f)) >= 2 and max(numbers(f)) > 2 and not _general_formula(f) and not step(f)}
 
 
+def _examples_as_headings(text):
+    """The lesson with "*   **Worked Example 1: Title**" as a heading, for the checks that read a lesson section by section: round 35's
+    day 2 algebra wrote all nine that way, so day 3 worked one of them again unseen."""
+    return re.sub(r"(?im)^[ \t]*(?:[-*+][ \t]+)?\*\*((?:worked[ \t]+example|your[ \t]+turn)[ \t]+\d+[^*\n]*)\*\*:?[ \t]*", r"### \1\n", text)
+
+
 def repeat_issues(text, earlier=(), questions=()):
     """A problem an earlier lesson already worked or set, so the learner meets the same numbers again. questions are what
     the learner asked about the newest earlier lesson."""
     # Round 19's day 3 and day 4 algebra lessons worked $x^2 + 7x + 10 = 0$ and $\frac{15x^6}{10x^9}$, the day 2
     # Your Turns the learner had already answered, so the later days taught nothing new.
+    text, earlier = _examples_as_headings(text), [_examples_as_headings(lesson) for lesson in earlier]
     seen = set().union(*(lesson_problems(lesson) for lesson in earlier)) if earlier else set()
     # Round 19's reviser kept day 4's repeat through three attempts, so the issue names the section it sits in.
     sections = re.findall(r"(?ms)^#{2,4} +([^\n]*)$(.*?)(?=^#{1,4} |\Z)", text)
@@ -752,11 +784,17 @@ def repeat_issues(text, earlier=(), questions=()):
               f"used {avoid}." for p in repeated[:6]]   # round 26's fourth repeat, past the first three, was never named
     # Round 19 set the same off-by-one loop on programming days 1, 3 and 4, each time under new names and numbers.
     old_code = [code for lesson in earlier for code in _programs(lesson)]
+    # Round 35's day 3 programming kept a loop to n and a chain of two adders in six of its seven programs through every rewrite:
+    # nothing told the writer what had been used, or what else there is.
+    names = program_names(earlier)
+    kinds = (f" Earlier programs had {', '.join(names[:12])}. New numbers or names are not enough: change what the program does and how it "
+             "is built, such as an array walked by index, a string, a while loop, nested conditions, a search or a count, a yes/no check, "
+             "or a bug that is not a loop bound.") if names else ""
     for heading, body in sections:
         if re.match(r"(?i)worked example|your\s+turn|hei mahi", heading.strip()) and any(
                 _alike(code, old, 0.9, anonymous=True) for code in _programs(body) for old in old_code):
             issues.append(f"The program in {heading.strip()} is an earlier lesson's program again under new names or "
-                          f"numbers; replace it with a new program, bug or task the learner has not met.")
+                          f"numbers; replace it with a new program, bug or task the learner has not met." + kinds)
     # Round 32's day 3 algebra worked day 2's "Rearrange v^2 = u^2 + 2as to make u the subject" word for word: no numbers, so
     # nothing above counted it.
     old_subjects = {s for lesson in earlier for _, body in _problem_sections(lesson) for s in _subjects(_opening(body))}
@@ -821,7 +859,8 @@ def _cases(text):
         # Round 21's mechanics was sent back four times for "$F_g=mg=950\times9.81=9319.5\,\text{N}$", like day 1's
         # $1200\times9.81$: putting numbers into a formula is a step every physics example takes, not a kind of problem.
         # It is a step when no side mixes a letter with a number, once powers and subscripts are taken out.
-        sides = lambda f: re.split(r"=|\\approx", re.sub(r"_\{?\w+\}?|\^\{?-?\d+\}?", "", bare(f)))
+        # Round 35's graphs was sent back for "First difference = y_{n+1} - y_n", whose only number is in a subscript.
+        sides = lambda f: re.split(r"=|\\approx", re.sub(r"_\{[^{}]*\}|_\w|\^\{?-?\d+\}?", "", bare(f)))
         maths = [f for f in maths if len(f) >= 5 and re.search(r"\d", f) and re.search(r"[a-z]", bare(f), re.I)
                  and not re.fullmatch(r"[A-Za-z](?:_\{?\w+\}?)?=-?[\d.]+", bare(f)) and not _general_formula(f)
                  and any(re.search(r"[a-z]", s, re.I) and re.search(r"\d", s) for s in sides(f))]
@@ -896,21 +935,24 @@ def _tidy(lesson):
     lesson = re.sub(r"(?m)^[ \t]*,{2,}[ \t]*$", "", lesson)
     lesson = "".join(p if p.startswith(("```", "$$")) else re.sub(r"(?m)(?<!\\)\\[ \t]*$", "", p)
                      for p in re.split(r"(```.*?```|\$\$.*?\$\$)", lesson, flags=re.S))
-    lesson = re.sub(r"(?mi)^(#{1,4}[ \t]+)Your (?:Term|Try|Tern|Trun)(?=[ \t]+\d+\b)", r"\1Your Turn", lesson)
     # Round 31's mechanics had "$$\\text{Search: } T = 0.0460 ...$$" on 11 lines, and its programming a bare "**" after outputs.
     lesson = re.sub(r"\\text\{\s*Search:?\s*\}\s*:?\s*", "", lesson)
     lesson = re.sub(r"(?m)^[ \t]*\*\*[ \t]*\n(?=[ \t]*\n|\Z)", "", lesson)
     # Round 30's graphs wrote "$\\\\$40$" for $40: the app's renderer rejects it and shows red code.
     lesson = re.sub(r"\\\\\$(?=\d)", r"\\$", lesson)
+    lesson = re.sub(r"(?mi)^(#{1,4}[ \t]+)Your (?!Turn)T[a-z]{2,4}(?=[ \t]+\d+\b)", r"\1Your Turn", lesson)
     # Round 28's day 2 programming headed each question twice: "### Your Turn 1", a blank line, "### Your Turn 1".
     lesson = re.sub(r"(?m)^(#{1,4} [^\n]+)\n(?:[ \t]*\n)*(?=\1[ \t]*$)", "", lesson)
     lesson = renumber_sections(strip_heading_numbers(strip_grade_tags(collapse_general_knowledge(collapse_citations(strip_contamination(undouble(lesson)))))))
-    return hide_bug_comments(fix_trace_lines(fix_test_count(fix_line_numbers(fix_exponential_words(drop_solved_formulae(drop_number_marks(drop_labels(lesson))))))))
+    return hide_bug_comments(fix_trace_lines(fix_test_count(fix_line_numbers(fix_exponential_words(fix_log_rounding(drop_solved_formulae(drop_number_marks(drop_labels(fill_goal(lesson))))))))))
 
 
 _OUTCOME_TAG = re.compile(r"[ \t]*(?:\(|\[)?\b(?:Practi[sc]es|Covers|Addresses|Targets|Assesses) (?:learning )?(?:outcomes? )?LO\s?\d+(?:\s*(?:,|and)\s*LO\s?\d+)*(?::[^()\[\]\n]*)?\.?(?:\)|\])?", re.I)
 # Round 34's l2algebra named its exam paper's file 24 times: "(Source: 91261-ass-2023.pdf)".
 _FILE_TAG = re.compile(r"[ \t]*[(\[](?:Sources?|From|See)?:?\s*[\w.-]+\.(?:pdf|docx?|pptx?)(?:\s*[,;]\s*(?:pp?\.|pages?)\s*[\d, –-]+)?[)\]]", re.I)
+# Round 35's algebra did it 60 times with other names: "(Algebra notes (sample).pdf, p. 1; Study notes - Algebra.md, p. 1)".
+_FILE_PAGES = r"[\w][\w &'.-]*(?:\([\w .-]+\)[\w &'.-]*)?\.(?:pdf|docx?|pptx?|md|txt),\s*(?:pp?\.|pages?)\s*\d+(?:\s*[-–,]\s*\d+)*"
+_FILE_CITED = re.compile(r"[ \t]*[(\[](?:Sources?:?\s*)?" + _FILE_PAGES + r"(?:\s*[;,]\s*" + _FILE_PAGES + r")*[)\]]", re.I)
 _ASKED_TAG = re.compile(r"[ \t]*\[(?:Learner|Student)(?:'s|’s)? question[^\[\]\n]*\]", re.I)
 
 
@@ -925,7 +967,9 @@ def drop_labels(text):
     for piece in re.split(r"(```.*?```|`[^`\n]*`)", text, flags=re.S):
         if not piece.startswith("`"):
             piece = _BLAMED_QUESTION.sub(lambda m: f"{m[1]} {m[2].upper()}", piece)
-            piece = _ASKED_TAG.sub("", _FILE_TAG.sub("", _OUTCOME_TAG.sub("", piece))).replace('\\"', '"')
+            # Round 35's graphs showed the learner "(tutor_replies)", a name from the prompt.
+            piece = re.sub(r"[ \t]*[(\[](?:tutor_repl(?:y|ies)|learner_\w+|earlier_lessons|previous_lesson|asked_about|review_focus)[)\]]", "", piece)
+            piece = _ASKED_TAG.sub("", _FILE_TAG.sub("", _FILE_CITED.sub("", _OUTCOME_TAG.sub("", piece)))).replace('\\"', '"')
             piece = re.sub(r"\b" + _GRADE + r"[- ]level (\w)", lambda m: m[1].upper() if m.start() and piece[max(0, m.start() - 2):m.start()] == ": " else m[1], piece)
         out.append(piece)
     return "".join(out)
@@ -1129,10 +1173,47 @@ def drop_number_marks(text):
     # Round 34's algebra cited "[1, <document id>]", page first, and "[1, 2]" for two pages; an interval stays when nothing is cited so.
     paged = re.search(r"\[\d+,\s*" + _UUID_ONLY + r"\]", text)
     text = re.sub(r"[ \t]*\[\d+(?:\s*[,–-]\s*\d+)*,\s*" + _UUID_ONLY + r"\]", "", text)
+    # Round 35's graphs had "[1, 3]" after 53 sentences and never the id: the same mark after three sentences is no interval.
+    pairs = re.findall(r"[ \t]\[(\d{1,2}(?:,\s*\d{1,2})+)\](?=[ \t]*(?:[.;:]|\n|\Z))", re.sub(r"(?s)```.*?```|\$\$.*?\$\$|\$[^$\n]*\$", "", text))
+    paged = paged or any(pairs.count(p) >= 3 for p in pairs)
     mark = r"[ \t]+\[\d{1,2}(?:,\s*\d{1,2})*\]" if paged else r"[ \t]+\[\d{1,2}\]"
     for piece in re.split(r"(```.*?```|`[^`\n]*`|\$\$.*?\$\$|\$[^$\n]*\$)", text, flags=re.S):
         out.append(piece if piece.startswith(("`", "$")) else re.sub(mark + r"(?=[ \t]*(?:[.,;:]|\n|\Z))", "", piece))
     return "".join(out)
+
+
+def fill_goal(text):
+    """A learning goal section that holds only the recap of earlier skills, given its goal from the worked examples' titles: one lesson
+    in ten of rounds 26 to 35 opened "## Learning goal" and went straight to "This lesson builds on ..., recapped below"."""
+    m = re.search(r"(?ims)^#{1,3} +learning goals?[ \t]*\n(.*?)(?=^#{1,4} |\Z)", text)
+    if not m or not re.match(r"\s*(?:This lesson builds on\b|\Z)", m[1]) or re.search(r"(?i)\byou (?:will|should|can)\b|\bby the end\b|\blearn (?:how )?to\b", m[1]):
+        return text
+    titles = [t.strip().rstrip(".") for t in re.findall(r"(?im)^#{2,4} +worked example \d+\w?\s*[:.–-]\s*(.+?)[ \t]*$", text)]
+    titles = [t for t in dict.fromkeys(titles) if len(t) >= 8][:8]
+    if len(titles) < 2:
+        return text
+    goal = "By the end of this lesson you will be able to work through problems of these kinds yourself:\n" + "\n".join(f"- {t}" for t in titles)
+    return text[:m.start(1)] + "\n" + goal + "\n\n" + m[1].strip() + "\n\n" + text[m.end():]
+
+
+_LOG_QUOTIENT = re.compile(r"(\\[dt]?frac\{\\(log|ln)(?:_\{?10\}?)?\s*[({]?\s*(\d+(?:\.\d+)?)\s*[)}]?\}\{\\\2(?:_\{?10\}?)?\s*[({]?\s*(\d+(?:\.\d+)?)\s*[)}]?\}"
+                           r"\s*(?:\\approx|=)\s*)(\d+\.(\d+))(?!\d)")
+
+
+def fix_log_rounding(text):
+    """A quotient of logs rounded wrongly in the last place, put right wherever its section gives it: rounds 34 and 35 had
+    \\log 6 / \\log 2 as 2.59 (it is 2.58496, so 2.58) in a lesson's feedback and twice from the tutor."""
+    parts = re.split(r"(?m)^(?=#{1,4} )", text or "")
+    for i, part in enumerate(parts):
+        for m in _LOG_QUOTIENT.finditer(part):
+            a, b, places = float(m[3]), float(m[4]), len(m[6])
+            if a <= 0 or b <= 0 or b == 1:
+                continue
+            right = f"{math.log(a) / math.log(b):.{places}f}"
+            # Further out than rounding is a different mistake, and a section that gives both values is comparing them.
+            if right != m[5] and abs(float(right) - float(m[5])) < 1.5 * 10 ** -places and not re.search(rf"(?<![\d.]){re.escape(right)}(?!\d)", parts[i]):
+                parts[i] = re.sub(rf"(?<![\d.]){re.escape(m[5])}(?!\d)", right, parts[i])
+    return "".join(parts)
 
 
 def drop_solved_formulae(text):
@@ -1245,12 +1326,14 @@ def drop_false_blame(text, earlier):
     """A lesson that says an earlier one was wrong about something no earlier lesson says. Round 32's learner had misread day 1, and day
     2 told them "The last lesson said $(x + 4)^2$ moves the graph 4 units to the right. That was wrong"."""
     squash = lambda s: re.sub(r"\s+|\\[,;:!]|[$*_]", "", s.lower())
-    words = lambda s: set(re.findall(r"[a-z]{3,}", re.sub(r"\$[^$]*\$", " ", s.lower()))) - _STOP
+    words = lambda s: {w[:-1] if len(w) > 3 and w.endswith("s") else w for w in re.findall(r"[a-z]{3,}", re.sub(r"\$[^$]*\$", " ", s.lower()))} - _STOP
     sentences = [s for lesson in earlier for s in re.split(r"(?<=[.!?:])\s+|\n", _mask_code(lesson))]
 
     def said(claim):
         maths, wanted = [squash(m) for m in re.findall(r"\$([^$]+)\$", claim)], words(claim)
-        return any(all(m in squash(s) for m in maths) and len(wanted & words(s)) >= 0.6 * len(wanted) for s in sentences)
+        # Round 35's "gravity adds to tension at the top of a vertical circle" was all but one word of a sentence saying the opposite, and
+        # that word was "adds". Softening a true claim does no harm.
+        return any(all(m in squash(s) for m in maths) and len(wanted - words(s)) <= len(wanted) // 8 for s in sentences)
 
     def soften(m):
         if said(m["claim"]):
@@ -1546,6 +1629,12 @@ def _final_repair(lesson, reviewer_pass, gaps, model_reply, earlier, questions, 
             lesson = shorter
             dropped.append(number)
             repairs.append(f"dropped Hei Mahi {number}, " + ("whose answer was still wrong" if number in items else "asked in an earlier lesson"))
+    # Round 35's day 4 kept a question the check had proved false, since too few would have been left without it.
+    from cprogram import ask_what_it_does
+    for h, a, b in reversed(_section_spans(lesson)):
+        if re.match(r"(?i)your\s+turn\s+\d", h) and (asked := ask_what_it_does(lesson[a:b])) != lesson[a:b]:
+            lesson = lesson[:a] + asked + lesson[b:]
+            repairs.append(f"asked what the program in {h} does, not why it fails")
     lesson = renumber_sections(lesson)
     left = [f"{h}: {f}" for h, found in _known_faults(lesson, earlier, questions, faults).items() for f, sure in found if sure]
     if left:

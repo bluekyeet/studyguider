@@ -286,3 +286,18 @@ def test_an_explanation_already_read_is_found():
     assert told_before(old, [old]) == 1.0
     assert told_before("Try it with small numbers first: 3 times 4 is 12, 3 times 1 is 3, and only 3 times nothing gives nothing at all.", [old]) == 0
     assert _STUCK.search("I still don't get why each bracket is zero") and not _STUCK.search("Why is each bracket zero?")
+
+
+def test_the_tutor_is_told_what_the_lessons_programs_do():
+    captured = []
+
+    class CodeDB(FakeDB):
+        def fetchone(self):
+            row = super().fetchone()
+            return row and row[:2] + ("### Your Turn 2\n```c\nint main(void) { assert(2 + 2 == 4); return 0; }\n```\nWhy does it fail?\n",) + row[3:]
+
+    app = FastAPI()
+    app.include_router(explain_router(CodeDB, lambda: None, lambda model, messages, **kw: captured.append(messages) or "It passes."))
+    assert TestClient(app).post("/lessons/1/explain", json={"question": "Why does the assert fail?"}).status_code == 200
+    result, = json.loads(captured[0][-1]["content"])["program_results"]
+    assert result["section"] == "Your Turn 2" and "every assertion passes" in result["does"]

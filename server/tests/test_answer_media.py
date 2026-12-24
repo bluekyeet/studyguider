@@ -602,3 +602,16 @@ def test_a_faulted_line_is_not_praised_too():
     out = answer_media.without_faulted_praise(text)
     assert out.count("Move the -3 across") == 1 and "as $4x^2$, and your division by $7$." in out and "What is wrong: In your line" in out
     assert answer_media.without_faulted_praise(text.replace("What is wrong: In your line \"Move the -3 across", "What is wrong: In your line \"Then the rest")) != out
+
+
+def test_a_wrong_question_is_not_the_learners_fault():
+    asks = []
+
+    def reply(model, messages, task):
+        asks.append(messages[-1]["content"])
+        return "**Correct.** The question has a mistake: its assertion passes." if "the question itself is wrong" in asks[-1] else (
+            "**Partly correct**\n\n**What is right:** your trace.\n\n**What is missing or wrong:** The question's premise that the assertion fails is incorrect.")
+    api = client(Images(), model_reply=reply)
+    question = {"question": "Explain why the assertion fails.", "answer": "My trace gives 14, so it passes and I found no bug."}
+    assert api.post("/lessons/1/check", json=question).json()["feedback"].startswith("**Correct.**")
+    assert not answer_media._QUESTION_WRONG.search("Your answer to the question is incorrect. The question asks for the claim to be tested.")

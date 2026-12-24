@@ -239,7 +239,7 @@ def arithmetic_problems(text):
                     continue
             if not _close(computed, other, sign == "≈", _input_slack(expression, computed, result) if other is result else 0.0):
                 problems.append({"claim": f"{expression} {sign} {result}", "computed": round(computed, 6), "stated": evaluate(other)})
-    return problems + carried_problems(text) + substitution_problems(text) + derivative_problems(text) + factor_problems(text) + simplify_problems(text) + quiz_problems(text) + log_problems(text) + unit_problems(text) + sign_problems(text) + chain_problems(text) + expand_problems(text) + power_problems(text) + exponent_problems(text) + rearrange_problems(text) + combine_problems(text) + nature_problems(text) + result_problems(text)
+    return problems + carried_problems(text) + substitution_problems(text) + derivative_problems(text) + factor_problems(text) + simplify_problems(text) + quiz_problems(text) + log_problems(text) + unit_problems(text) + sign_problems(text) + chain_problems(text) + expand_problems(text) + power_problems(text) + exponent_problems(text) + rearrange_problems(text) + combine_problems(text) + nature_problems(text) + result_problems(text) + said_problems(text)
 
 
 _SAME_SIGN = (r"(?:(?:does|do|did)(?: not|n't|n’t) change sign|no (?:sign change|change (?:in|of) sign)|(?:has|have|is|are|keeps?) the same sign on (?:both|each) sides?|"
@@ -437,7 +437,8 @@ def _derivative_name(piece):
     """("f", 1) for "f'(x)", ("y", 2) for "\\frac{d^2y}{dx^2}", ("f", 0) for "f(x)", or None."""
     name = re.sub(r"\s+", "", piece)
     name = re.sub(r"\^\{?((?:\\prime)+)\}?", lambda m: "'" * m.group(1).count("prime"), name).replace("\\prime", "'")
-    match = re.fullmatch(r"([fgh])('{0,2})\(x\)", name) or re.fullmatch(r"(y)('{0,2})", name)
+    # Round 35's Your Turns named their functions p(x) and y(x), so p'(x) = e^{4x}(8x^2 + 4x + 1), wrong, was marked correct.
+    match = re.fullmatch(r"([A-Za-z])('{0,2})\(x\)", name) or re.fullmatch(r"(y)('{0,2})", name)
     if match:
         return match.group(1), len(match.group(2))
     match = re.fullmatch(r"\\d?frac\{d(?:\^\{?2\}?)?y\}\{dx(\^\{?2\}?)?\}|dy/dx", name)
@@ -932,6 +933,14 @@ def scale_problems(question, answer):
     return []
 
 
+def decay_problems(answer):
+    """Round 35's learner wrote three days running that an exponential graph "grows or decays faster and faster", and was marked correct."""
+    if re.search(r"(?i)\bdecays? (?:away )?(?:faster and faster|more and more quickly|quicker and quicker)\b(?![^.\n]{0,30}\bslow)", answer or ""):
+        message = "An exponential that decays does not decay faster and faster: it falls more and more slowly, levelling off at its asymptote (only growth speeds up)."
+        return [{"claim": message, "computed": None, "stated": None, "message": message}]
+    return []
+
+
 def code_problems(answer):
     """A JUnit test that cannot run: round 33's learner left @Test off one test and its import out of another, and both were marked
     correct. An answer that shows no import lines is a part of a file, so a missing import is not held against it."""
@@ -1028,6 +1037,24 @@ def simplify_problems(text):
                                  "message": f"The working simplifies ${asked[1]}$ to ${stated}$, but they are not equal: "
                                             f"they give different values for the same $x$."})
             asked = None
+    return problems
+
+
+def said_problems(text):
+    """"$A$, which expands to $B$" where B is another expression: round 35's tutor wrote (3x^2 - 1)(1) - (6x)(x - 2) as -3x^2 + 12x + 1."""
+    problems = []
+    for m in re.finditer(r"\$([^$\n]+)\$,?\s+(?:which |that |and |it |this )?(?:expands|simplifies|multiplies out|works out)(?: and (?:expands|simplifies))? (?:to|as|to give)\s+\$([^$\n]+)\$", text or ""):
+        sentence = re.split(r"[.!?]\s", text[:m.start()])[-1]
+        if re.search(r"(?i)mistake|\bwrong|incorrect|\berror|instead of|\byou wrote\b", sentence[-160:]) or "=" in m[2]:
+            continue
+        before = re.sub(r"\\[,;:! ]", " ", m[1]).split("=")[-1]
+        first, second = _in_one_letter(before), _in_one_letter(re.sub(r"\\[,;:! ]", " ", m[2]))
+        if not first or not second or first[0] is None or second[0] is None or first[1] != second[1]:
+            continue
+        pairs = [(a, b) for a, b in ((_at(first[0], x), _at(second[0], x)) for x in _SAMPLES) if a is not None and b is not None]
+        if len(pairs) >= 3 and sum(abs(a - b) > 1e-6 * max(1.0, abs(a)) for a, b in pairs) * 2 > len(pairs):
+            problems.append({"claim": f"{before.strip()} = {m[2].strip()}", "computed": None, "stated": None,
+                             "message": f"${before.strip()}$ does not come to ${m[2].strip()}$: they give different values for the same {first[1]}."})
     return problems
 
 
@@ -1211,7 +1238,7 @@ def answer_problems(question, answer):
     problems += stationary_problems(typed) + bracket_problems(typed)
     whole = typed_maths(answer or "")
     problems = [p for p in problems if not (p.get("right") and _rearranged_later(p, whole))]
-    problems += [p for p in collect_problems(typed) if not _rearranged_later(p, whole)] + point_problems(question, answer) + scale_problems(question, answer) + code_problems(answer)
+    problems += [p for p in collect_problems(typed) if not _rearranged_later(p, whole)] + point_problems(question, answer) + scale_problems(question, answer) + code_problems(answer) + decay_problems(answer)
     # Round 23's learner wrote "I worked (-2)^2 as -4 here" and carried the -4 on: a value worked as another is a claim too.
     for match in re.finditer(r"(?i)\b(?:worked(?: out)?|took|calculated|used)\s+([\d(][^\s,;$]*)\s+as\s+(-?\d+(?:\.\d+)?)\b", typed):
         computed = evaluate(plain(match[1]))

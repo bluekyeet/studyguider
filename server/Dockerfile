@@ -16,6 +16,7 @@ COPY exams.py .
 COPY lessons.py .
 COPY marking.py .
 COPY parsing.py .
+COPY cprogram.py .
 COPY usage.py .
 COPY diagrams.py .
 COPY scheduler.py .

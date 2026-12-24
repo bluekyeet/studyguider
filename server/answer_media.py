@@ -21,7 +21,8 @@ from pydantic import BaseModel, Field
 import answer_forms
 import mathcheck
 import mathtext
-from lesson_quality import undouble
+from cprogram import describe, programs
+from lesson_quality import fix_log_rounding, undouble
 
 # The slashes may be escaped: an exam answer with parts is a JSON document, and the Android app's JSON writer (org.json)
 # writes "/" as "\/", so a drawing in part (a) is stored as ![Drawing 1](\/answer-images\/42).
@@ -291,6 +292,12 @@ _ONLY_STYLE = re.compile(r"(?i)\bunnecessary (?:extra )?step\b|\bcompared (?:to|
                          r"\bdiffer\w* from the lesson['’]s (?:method|approach)\b")
 
 
+# Feedback that says the question itself is wrong.
+_QUESTION_WRONG = re.compile(r"(?i)\bquestion(?:['’]s)?(?: own)?(?: \w+){0,2}? (?:premise|claim|statement|wording|assumption)\b[^.\n]{0,80}\b(?:incorrect|wrong|false|mistaken|flawed)\b|"
+                             r"(?<!to )(?<!of )(?<!in )\bthe question (?:itself )?(?:is|was) (?:wrong|incorrect|mistaken|flawed|at fault)\b|"
+                             r"\b(?:mistake|error) (?:is )?in the question\b|\bquestion['’]s (?:own )?(?:mistake|error)\b")
+
+
 _LEAK = re.compile(r"(?i)\b(?:automated|automatic|code)[ -](?:code )?(?:notes?|checks?|checker)\b|\bfalse alarm\b|\berrors_found_by_code\b")
 
 
@@ -471,6 +478,10 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
         own = own.strip()[:4000] if isinstance(own, str) else ""
         if own:
             payload["marker_solution"] = own
+        # Round 35's question asked why an assertion fails that passes, so what its program does is worked out in code.
+        ran = [describe(result) for result, _ in programs(body.question)]
+        if ran:
+            payload["question_program_result"] = ran[:2]
         if _CLASH.search(payload["answer"]):
             payload["learner_doubt"] = ("The learner says two values do not agree. Work both out from the question's numbers. If they differ, tell the "
                                         "learner in one sentence that they are right: the question's own numbers disagree, giving both values, and "
@@ -522,7 +533,9 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
                 "marker_solution, when present, is your own solution, worked before you saw the answer. Compare the learner's "
                 "final answer with it: when they agree, fault a step only after finding the learner's own words for it and "
                 "recomputing it; when they differ, find the first step where the two part and recompute it, since either may "
-                "hold the slip. If marker_solution says the question cannot be answered as set, say so plainly first, credit "
+                "hold the slip. question_program_result, when present, is what the question's own program really does, worked out in code: mark "
+                "by it, and when the question says otherwise tell the learner the question is mistaken and credit an answer that says so. "
+                "If marker_solution says the question cannot be answered as set, say so plainly first, credit "
                 "working that is right, and never mark the learner down for the question's fault. question_errors, when present, lists "
                 "wrong hints in the question: say so plainly, and a learner who set one aside and solved the question's own equation "
                 "is right. Quote the learner's own words "
@@ -710,6 +723,19 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
             if both and not draft_feedback(both[0]):
                 reply = ("**Partly correct.** What you wrote is right, but the question also asks for this, and your answer does not say it: "
                          + "; ".join(m.strip().rstrip(".")[:300] for m in both[:2]) + ".\n\n**Next step:** add a sentence or two on it, using the lesson.")
+        # Round 35's learner showed that the assertion a question calls failing passes: the feedback agreed that the question was
+        # wrong and still said Partly correct.
+        if not found and verdict(reply) == "partly correct" and _QUESTION_WRONG.search(reply):
+            settled = model_mark(model_reply, model_reply_vision, "education-reviewer", messages + [
+                {"role": "assistant", "content": reply},
+                {"role": "user", "content": "Your feedback says that the question itself is wrong. That is never a fault in the answer, and "
+                 "neither is leaving out what the mistake makes impossible. If the learner noticed it, or worked correctly from what "
+                 "the question gives, and no step of their own is wrong, rewrite the feedback starting with Correct and say in one "
+                 "sentence that the question has a mistake and what it is. Keep Partly correct only for a wrong step of the learner's "
+                 "own, quoted, or a part that can still be answered and is absent. Reply with the final feedback only, written to the "
+                 "learner as you."}], "lesson-answer-check", image)
+            if isinstance(settled, str) and verdict(settled) and not draft_feedback(settled):
+                reply = settled
         same = empty_correction(reply, payload["answer"])
         if same and not called_correct(reply):
             settled = model_mark(model_reply, model_reply_vision, "education-reviewer", messages + [
@@ -734,7 +760,7 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
         if start and named_fault(reply):
             reply = "**Partly correct.** " + re.sub(r"^[.!:*_]*\s*", "", reply[start.end():])
         # "$5x^{\\\\frac{1}{3}}$": a doubled backslash inside a line's maths is JSON escaping left in, not a new line.
-        reply = without_leaks(undouble(without_faulted_praise(one_slip(reply))))
+        reply = without_leaks(fix_log_rounding(undouble(without_faulted_praise(one_slip(reply)))))
         return {"feedback": reply.strip()[:20000], "notice": "AI feedback, not a verified mark."}
 
     @router.post("/answer-images", status_code=201)

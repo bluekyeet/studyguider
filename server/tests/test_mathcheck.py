@@ -591,3 +591,26 @@ def test_an_amount_scaled_by_the_wrong_power():
     assert "8 x 100 = 800 dollars" in mathcheck.scale_problems(question, working + "The maximum profit is 8 x $1,000 = $8,000.")[0]["message"]
     assert mathcheck.scale_problems(question, working + "The maximum profit is 8 x $100 = $800.") == []
     assert mathcheck.scale_problems(question, working + "The maximum profit is 8 hundred dollars.") == []
+
+
+def test_a_derivative_of_any_function_name():
+    import mathcheck
+    ask = r"Find the exact first derivative $p'(x)$ of the function $p(x) = (2x^2 + 1)e^{4x}$ using the product rule."
+    wrong = "Product rule: p'(x) = 4x e^(4x) + (2x^2 + 1)(4e^(4x)). Factor out e^(4x): p'(x) = e^(4x)(8x^2 + 4x + 1)."
+    assert any("not the derivative" in p for p in mathcheck.answer_problems(ask, wrong))
+    assert mathcheck.answer_problems(ask, wrong.replace("4x + 1)", "4x + 4)")) == []
+
+
+def test_an_expansion_put_in_words():
+    import mathcheck
+    said = r"you would get $(3x^2 - 1)(1) - (6x)(x - 2)$, which expands to $-3x^2 + 12x %s 1$."
+    assert mathcheck.said_problems(said % "+") and mathcheck.arithmetic_problems(said % "+")
+    assert mathcheck.said_problems(said % "-") == []
+
+
+def test_decay_does_not_speed_up():
+    import mathcheck
+    ask = "Summarise the three relationships."
+    assert mathcheck.answer_problems(ask, "Exponential: the graph grows or decays faster and faster.")
+    assert mathcheck.answer_problems(ask, "It grows faster and faster, or decays more and more slowly.") == []
+    assert mathcheck.answer_problems(ask, "It grows or decays faster and faster (or more and more slowly).") == []

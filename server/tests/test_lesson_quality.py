@@ -752,6 +752,10 @@ def test_general_knowledge_tags_become_one_note_per_section():
     out = collapse_general_knowledge(text)
     assert out.count(GENERAL_NOTE) == 1 and "`a.out`." in out and "// (general knowledge)" in out and out.endswith("## Two\nPlain.")
     assert collapse_general_knowledge("## One\nNo tags.") == "## One\nNo tags."
+    led = collapse_general_knowledge("## One\nIt flips (general knowledge: consider $4 < 8$).\nYou asked about units. General knowledge: when it is scaled, multiply.\n"
+                                     "**General knowledge:** for any quadratic, look at $a$.\nThis needs general knowledge: ask.")
+    assert led == ("## One\nIt flips (consider $4 < 8$).\nYou asked about units. When it is scaled, multiply.\nFor any quadratic, look at $a$.\n"
+                   "This needs general knowledge: ask.\n\n" + GENERAL_NOTE + "\n\n")
 
 
 
@@ -1215,3 +1219,87 @@ def test_an_equation_whose_only_answer_is_excluded():
     assert "makes the denominator zero" in excluded_root_issues(ask)[0]
     assert excluded_root_issues(ask.replace("30", "40")) == []
     assert excluded_root_issues(ask.replace("state the final value of $x$", "explain why it has no solution")) == []
+
+
+def test_round_35_file_names_units_and_headings():
+    from lesson_quality import _tidy
+    out = _tidy("Multiply each term (Study notes - Algebra.md, p. 2).\n* **Answer:** $3x$ (Algebra notes (sample).pdf, p. 1; Study notes - Algebra.md, p. 1).\n"
+                "The mass is $2.00\\\\ \\text{kg}$ and read (input.txt) or f(x) (see p. 2).\n\n### Your Town 1\n### Your Turn 1\nFind $x$.\n")
+    assert ".md" not in out and ".pdf" not in out and "* **Answer:** $3x$." in out
+    assert "$2.00\\ \\text{kg}$" in out and "(input.txt)" in out and "(see p. 2)" in out
+    assert "Town" not in out and out.count("### Your Turn 1") == 1
+    rows = "$$\\begin{aligned}a &= 1\\\\ \\text{so } b &= 2\\end{aligned}$$"
+    assert rows in _tidy(rows)
+
+
+def test_page_marks_without_an_id():
+    from lesson_quality import drop_number_marks
+    marked = " ".join("Lines are straight [1, 3]." for _ in range(5)) + " On $[1, 3]$ it rises."
+    assert "straight [1, 3]" not in drop_number_marks(marked) and "$[1, 3]$" in drop_number_marks(marked)
+    assert drop_number_marks("It rises on the interval [1, 3].") == "It rises on the interval [1, 3]."
+
+
+def test_a_given_quantity_is_not_copied_practice():
+    from lesson_quality import practice_issues
+    lesson = ("### Worked Example 1: a\nTake $g = 9.81\\text{ m s}^{-2}$ and solve $3x + 14 = 29$.\n\n### Your Turn 1\n%s\n\n### Your Turn 2\nRecall.\n")
+    assert practice_issues(lesson % "Find the weight of $5.00\\text{ kg}$. Take $g = 9.81\\text{ m s}^{-2}$.") == []
+    assert "Your Turn 1 repeats" in practice_issues(lesson % "Solve $3x + 14 = 29$.")[0]
+
+
+def test_a_learning_goal_with_only_a_recap_gets_its_goal():
+    from lesson_quality import fill_goal
+    lesson = ("## Learning goal\n\nThis lesson builds on momentum, recapped below.\n- **Weight:** $mg$.\n\n## Hei Mahi\n1. a\n\n"
+              "### Worked Example 1: Tension in a vertical circle\nx\n\n### Worked Example 2: Banked curves\ny\n")
+    out = fill_goal(lesson)
+    assert out.index("- Tension in a vertical circle\n- Banked curves") < out.index("This lesson builds on") < out.index("## Hei Mahi")
+    assert fill_goal(out) == out
+    has = lesson.replace("This lesson builds", "You will find tensions. This lesson builds")
+    assert fill_goal(has) == has
+
+
+def test_a_log_quotient_rounded_wrongly():
+    from lesson_quality import fix_log_rounding
+    assert fix_log_rounding(r"$x = \frac{\log(6)}{\log(2)} \approx 2.59$, so $2.59$ hours.") == r"$x = \frac{\log(6)}{\log(2)} \approx 2.58$, so $2.58$ hours."
+    for right in (r"$\frac{\log 18}{\log 2} \approx 4.17$", r"$\frac{\ln(10)}{\ln(2)} = 3.3219$", r"$\frac{\log(6)}{\log(2)} \approx 3.00$",
+                  r"You wrote $\frac{\log 6}{\log 2} = 2.59$, but it is $2.58$."):
+        assert fix_log_rounding(right) == right
+
+
+def test_a_word_in_another_alphabet():
+    from lesson_quality import stray_script, draft_text_issues
+    text = "It sits below the axis ( عندما $a < 0$), so there is no root."
+    assert stray_script(text) == "عندما" and "عندما" in draft_text_issues(text)[0]
+    assert stray_script("The angle α and the sum Σ in $\\text{µF}$, café.") == ""
+    assert stray_script(text, "What does عندما mean?") == ""
+    assert stray_script("水 is water, 火 is fire, 木 is tree") == ""
+
+
+def test_formulas_are_no_repeated_case_and_blame_needs_the_very_claim():
+    from lesson_quality import _cases, drop_false_blame
+    assert _cases("### Your Turn 2\n$$x$$\n$\\text{First difference} = y_{n+1} - y_n$\n") == []
+    said = "At the top of the circle, gravity points down towards the centre along with the tension, so both forces work together in a vertical circle."
+    told = "The last lesson said gravity adds to tension at the top of a vertical circle. That was wrong: gravity helps."
+    assert "It is easy to think that gravity adds" in drop_false_blame(told, [said])
+    assert drop_false_blame(told, ["At the top of a vertical circle, gravity adds to the tension."]) == told
+
+
+def test_a_repeated_program_names_what_was_used():
+    from lesson_quality import program_names, repeat_issues
+    code = "### Your Turn %d\n```c\nint %s(int n) {\n    int t = %d;\n    for (int i = 1; i < n; i++) { t *= i; }\n    return t;\n}\n```\n"
+    old, new = code % (3, "compute_factorial", 1), code % (1, "compute_product", 1)
+    assert program_names([old]) == ["compute_factorial"]
+    issue = next(i for i in repeat_issues(new, [old]) if "earlier lesson's program" in i)
+    assert "compute_factorial" in issue and "array" in issue
+
+
+def test_prompt_names_are_not_shown():
+    from lesson_quality import drop_labels
+    assert drop_labels("Multiply by $100$ (tutor_replies). Next.") == "Multiply by $100$. Next."
+
+
+def test_a_worked_example_in_a_bold_bullet_counts_as_met():
+    first = ("### Skill A: Algebraic Fractions\n*   **Worked Example 1: Simplifying a fraction**\n    Simplify $\\frac{3x^2 - 12}{x - 2}$.\n"
+             "    Final answer: $3x + 6$\n### Your Turn 1\nSimplify $\\frac{4x^2 - 16}{x - 2}$.\n")
+    again = "### Worked Example 3: A coefficient\n- **Example:** Simplify $\\frac{3x^2 - 12}{x - 2}$.\n### Your Turn 1\nSimplify $\\frac{5x^2 - 45}{x + 3}$.\n"
+    assert any("in Worked Example 3" in i for i in repeat_issues(again, [first]))
+    assert not any("already worked" in i for i in repeat_issues(again.replace("3x^2 - 12", "7x^2 - 28"), [first]))

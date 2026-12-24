@@ -665,7 +665,12 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
             if owned:
                 system += (" The tutor has told the learner that the last lesson was wrong on this: " + " | ".join(owned) + ". Work it out "
                            "again, and if the lesson was wrong say so here in one plain sentence with the right rule.")
-        from lesson_quality import lesson_problems, _cases
+        from lesson_quality import lesson_problems, program_names, _cases
+        programs = program_names([r[0] for r in shown]) if shown and not from_beginning else []
+        if programs:
+            system += (" programs_already_used names the functions earlier programs had. Every program here does a different job and is built "
+                       "differently (an array walked by index, a string, a while loop, nested conditions, a search, a count, a yes/no check, a bug "
+                       "that is not a loop bound), never one of those with new names or numbers.")
         used = sorted(set().union(*(lesson_problems(r[0]) for r in shown))) if shown and not from_beginning else []
         cases = list(dict.fromkeys(p for r in shown for _, _, p in _cases(r[0]))) if shown and not from_beginning else []
         # Round 20's day 1 programming taught C and day 2 switched to Java without teaching it.
@@ -680,6 +685,7 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
             {"role": "user", "content": json.dumps({"query": query, "evidence": evidence,
                  "review_focus": review_focus, "completed_lessons": [r[0] for r in completed],
                  "previous_lesson": lesson_recap(previous[0]) if previous else None, "problems_already_used": used[:40],
+                 **({"programs_already_used": programs[:20]} if programs else {}),
                  "cases_already_worked": cases[:40],
                  # Round 19's day 3 and 4 lessons saw only day 2's recap, so they taught day 1 again.
                  "earlier_lessons": [lesson_recap(r[0], 1200) for r in shown[1:]] if previous and not from_beginning else [],

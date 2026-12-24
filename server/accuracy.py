@@ -262,7 +262,9 @@ def proved_faults(content):
             if root >= 0 and math.isqrt(root) ** 2 == root:
                 found.append(f"The question asks for surds, but b^2 - 4ac = {root} is a square number, so the roots have no surd in "
                              "them. Change the numbers so the discriminant is not a square.")
-    return found
+    # Round 35's day 4 asked why an assertion fails that passes.
+    from cprogram import program_faults
+    return found + program_faults(text)
 
 
 def lesson_faults(lesson, model_reply, seen=None):
