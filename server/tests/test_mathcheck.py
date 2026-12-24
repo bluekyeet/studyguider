@@ -537,3 +537,43 @@ def test_the_last_of_six_figures_can_carry_an_earlier_rounding():
     assert not arithmetic_problems("45 / 2.71682 = 16.5636")
     assert arithmetic_problems("45 / 2.71682 = 16.5736") and arithmetic_problems("7 / 3 = 2.35")
     assert arithmetic_problems("Add the two numbers. $2 + 2 = 5$ is the total.")
+
+
+def test_a_typed_divisor_is_read_either_way():
+    # Round 33: this working is right, and the check overrode the marker's Correct.
+    answer = ("First parametric derivative: dy/dx = (dy/dt)/(dx/dt) = 12t^2 / 2t = 6t. Divide by dx/dt: d^2y/dx^2 = 6 / 2t = 3/t.")
+    assert mathcheck.chain_problems(mathcheck.typed_maths(answer)) == []
+    assert mathcheck.chain_problems(mathcheck.typed_maths("y = 1/2x^2 = 0.5x^2")) == []
+    # Wrong whichever way it is read.
+    assert mathcheck.chain_problems(mathcheck.typed_maths("dy/dx = 8t / 6t^2 = 4t/3"))
+    assert mathcheck.chain_problems(r"$y = \frac{12x^2}{2x} = 5x$")
+
+
+def test_a_first_try_put_right_is_no_error_but_one_carried_on_is():
+    question = "Revenue is $R = 15x$ and cost is $C = 3x^2 + 12$. Find the break-even points."
+    first = "I set revenue equal to cost: 15x = 3x^2 + 12.\nMy first try: moving terms, I got 3x^2 - 15x - 12 = 0"
+    assert any("a term changed" in p for p in mathcheck.answer_problems(question, first))
+    fixed = first + ", but the roots came out messy, so I rechecked the signs. Everything on one side is 3x^2 - 15x + 12 = 0."
+    assert mathcheck.answer_problems(question, fixed) == []
+
+
+def test_plain_numbers_added_wrongly_and_points_off_the_curve():
+    question = "Solve the simultaneous equations $y = x^2 - 5x + 6$ and $y = x - 1$, finding where the curve and line intersect."
+    answer = ("I moved the -1 across, so x^2 - 6x + 6 + 1 = 0, which I wrote as x^2 - 6x + 5 = 0. So (x - 1)(x - 5) = 0. "
+              "Final answer: the points are (1, 0) and (5, 4).")
+    found = " ".join(mathcheck.answer_problems(question, answer))
+    assert "added wrongly" in found and "$(1, 0)$ does not fit" in found
+    assert mathcheck.collect_problems("$x^2 - 6x + 6 + 1 = 0$ so $x^2 - 6x + 7 = 0$") == []
+    right = "Solve the simultaneous equations $2x + y = 7$ and $x - y = 2$."
+    assert mathcheck.answer_problems(right, "Adding gives 3x = 9. Final answer: the point (3, 1).") == []
+    assert mathcheck.point_problems(right, "Final answer: the point (3, 2).")
+
+
+def test_a_junit_test_that_cannot_run():
+    whole = ("import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\n"
+             "class FeeTest {\n    @Test\n    void fee() {\n        assertEquals(10, new Fee().of(1));\n    }\n}")
+    assert mathcheck.code_problems(whole) == []
+    assert "never imports it" in mathcheck.code_problems(whole.replace("import org.junit.jupiter.api.Test;\n", ""))[0]["message"]
+    assert "never runs it" in mathcheck.code_problems(whole.replace("    @Test\n", ""))[0]["message"]
+    assert mathcheck.code_problems(whole.replace("api.Test;", "api.*;")) == []
+    assert mathcheck.code_problems("@Test\nvoid fee() { assertEquals(10, fee(1)); }") == []

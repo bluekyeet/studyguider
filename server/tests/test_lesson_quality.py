@@ -1084,3 +1084,32 @@ def test_a_mended_example_may_change_its_title_and_a_dropped_one_leaves_the_goal
     cut = "## Learning goal\n- Draw lines."
     assert _trim_goal(goal, ["Power functions"], lambda *a, **k: cut) == cut + "\n\n## Hei Mahi\n1. Why?\n"
     assert _trim_goal(goal, ["Power functions"], lambda *a, **k: "No change.") == goal
+
+
+def test_the_courses_own_labels_are_dropped():
+    from lesson_quality import drop_labels
+    assert "LO1" not in drop_labels("Write the method. Practises outcome LO1.")
+    assert "Learner question" not in drop_labels('Subtract 1 [Learner question: "why subtract 1?"] from the power.')
+    code = '```java\nString s = "a \\"b\\"";\n```'
+    assert drop_labels(code) == code
+
+
+def test_only_what_was_asked_is_said_to_be_asked():
+    from lesson_quality import drop_false_asked
+    text = "You asked how logarithmic properties work when splitting $\\log_b 75$. Logarithms undo powers."
+    asked = ["Why is the quarter circle area divided by 4?", "Does a negative sign in front of b matter?"]
+    assert drop_false_asked(text, asked) == "Logarithms undo powers."
+    for kept in ("You asked whether a negative sign in front of b affects substitution. It does.",
+                 "You asked why the area has $\\frac{1}{4}$ in it. A quarter is one part of four."):
+        assert drop_false_asked(kept, asked) == kept
+    words = "You asked why $-6 \\times -3$ is $18$. Two negatives cancel."
+    assert drop_false_asked(words, ["Why is negative six times negative three plus eighteen?"]) == words
+
+
+def test_a_quadratic_that_does_not_factorise_needs_the_formula():
+    from lesson_quality import unsolvable_issues
+    lesson = "### Your Turn 3\nSolve $y = x^2 - 5x + 6$ and $y = x - 1$ by substitution, finding where they intersect.\n"
+    assert len(unsolvable_issues(lesson)) == 1
+    assert unsolvable_issues(lesson.replace("x - 1", "x + 1")) == []
+    assert unsolvable_issues(lesson, ["Use the quadratic formula."]) == []
+    assert unsolvable_issues(lesson, ["$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$"]) == []

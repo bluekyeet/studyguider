@@ -29,7 +29,14 @@ fun withoutSourceMarkers(text: String): String {
     val uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
     // Non-file evidence tags, e.g. `[S1, learner_answers]`, are internal labels, not reading content.
     // "(Resource ID: `uuid`, p. 1)": the whole citation goes, not just the id.
-    val named = text.replace(Regex("[ \\t]*\\(\\s*(?:resource|source|evidence)\\s+id:?\\s*`?$uuid`?(?:\\s*[,;]\\s*(?:pp?\\.|pages?)\\s*\\d+(?:\\s*[-–,]\\s*\\d+)*)?\\s*\\)", RegexOption.IGNORE_CASE), "")
+    // A bracket holding only citations, however they are spelled: "(id, 1)" and "(resource_id: id, page: 2)" as well.
+    val cited = "(?:(?:resource|source|evidence)(?:[\\s_]*ids?)?\\s*:?\\s*)?`?(?:$uuid|S\\d+)`?"
+    val citedPage = "(?:pp?\\.?|pages?)?\\s*:?\\s*\\d+(?:\\s*[-–]\\s*\\d+)?"
+    val group = "[(\\[]\\s*$cited(?:\\s*[,;]?\\s*(?:$cited|$citedPage))*\\s*[)\\]]"
+    // One alone on its line, "*(id, p. 1)*" or "(id, p. 1).", goes with its stars and full stop: they showed as "**" and ".".
+    val alone = Regex("^[ \\t]*([*_]{0,2})$group\\.?\\1\\.?[ \\t]*$", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
+    val whole = Regex("[ \\t]*(?:([*_]{1,2})$group\\1|$group)", RegexOption.IGNORE_CASE)
+    val named = text.replace(alone, "").replace(whole, "").replace(Regex("[ \\t]*\\(\\s*(?:resource|source|evidence)\\s+id:?\\s*`?$uuid`?(?:\\s*[,;]\\s*(?:pp?\\.|pages?)\\s*\\d+(?:\\s*[-–,]\\s*\\d+)*)?\\s*\\)", RegexOption.IGNORE_CASE), "")
         .replace(Regex("(?:[,;]\\s*)?(?:(?:resource|source|evidence)\\s+id:?\\s*)?`$uuid`(?:\\s*[,;]\\s*(?:pp?\\.|pages?)\\s*\\d+(?:\\s*[-–,]\\s*\\d+)*)?", RegexOption.IGNORE_CASE), "")
     val tagged = named.replace(Regex("[ \\t]*[\\[(](?:`?$uuid`?|S\\d+)\\s*[,;]\\s*[a-z]+(?:_[a-z]+)+\\s*[\\])]", RegexOption.IGNORE_CASE), "")
     // "[uuid, page 8, uuid, page 6]" left "[, page 8, , page 6]" when only "p. 8" was known.

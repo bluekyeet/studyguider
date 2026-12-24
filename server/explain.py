@@ -69,6 +69,10 @@ SYSTEM = (
     "what 5 would give instead. "
     # Round 32's reply opened "No, the minus sign does not get multiplied in" and then multiplied it in.
     "When the question can be answered yes or no, work it out first, then open with the yes or no the working gives. "
+    # Round 33's learner asked "up by 1.5 times each month, or by 50 percent?" and was told "Yes", keeping the mix-up they had just lost a mark for.
+    "A question that offers two readings ('is it A or B?') is never answered yes: name the one that is right and say what is wrong with the other. "
+    # The same round's "complete JUnit test class" called new Calculator(), a class it did not define.
+    "A program called complete defines or imports every class and function it uses. "
     "Use LaTeX between $...$ for maths. Do not claim the answer is verified."
 )
 
@@ -90,6 +94,27 @@ SETTLE = (
     "learner_work is what the learner wrote in this lesson: when they ask about a value without saying where it comes from, find the "
     "line of learner_work or the lesson it comes from and settle that line. End with one line 'Settled: ...' saying what is right and "
     "whether the lesson, the question's numbers or the learner is wrong. Use $...$ for maths. Keep it under 250 words.")
+
+
+# "Today's lesson used the same words as before and I still don't get it."
+_STUCK = re.compile(r"(?i)\bstill (?:do(?:n['’]t| not)|can(?:['’]t|not)|not|confus\w+|unsure|fuzzy|goes? over|a bit)\b|\b(?:didn['’]t|did not|doesn['’]t|does not) (?:make sense|help)\b|"
+                    r"\bmakes? no sense\b|\bsame (?:explanation|words|answer|thing)\b|\bover my head\b|\b(?:three|two|several|many) times\b|\bjust memori[sz]ed\b")
+
+
+def told_before(answer, earlier, run=8):
+    """How much of a reply, from 0 to 1, stands word for word in something the learner has already read, in runs of eight words."""
+    words = re.findall(r"[a-z0-9]+", (answer or "").lower())
+    if len(words) < 2 * run:
+        return 0.0
+    known = set()
+    for text in earlier:
+        old = re.findall(r"[a-z0-9]+", (text or "").lower())
+        known.update(tuple(old[i:i + run]) for i in range(len(old) - run + 1))
+    covered = set()
+    for i in range(len(words) - run + 1):
+        if tuple(words[i:i + run]) in known:
+            covered.update(range(i, i + run))
+    return len(covered) / len(words)
 
 
 _INTERNAL = re.compile(r"[ \t]*[(\[](?:the )?(?:resource|lesson|source|evidence)s? (?:draft|data)\b[^()\[\]\n]*[)\]]", re.I)
@@ -142,8 +167,25 @@ def explain_router(connect, authorised, model_reply, model_reply_stream=None):
             ).fetchone()
             return note[0]
 
-    def _checked(question, messages, answer):
-        """The reply, written again once when code or an independent check finds something false in it."""
+    def _checked(question, messages, answer, read=()):
+        """The reply, written again once when code or an independent check finds something false in it, or when it is what the
+        learner has already read (read holds the lesson and the earlier replies)."""
+        # Round 33's learners said "I still don't get it" about the zero-product rule and a shifted parabola, and were given the
+        # same explanation word for word a third and a fourth time.
+        stuck = bool(_STUCK.search(question))
+        if told_before(answer, read) >= (0.12 if stuck else 0.35):
+            try:
+                fresh = model_reply("education", messages + [
+                    {"role": "assistant", "content": answer},
+                    {"role": "user", "content": "The learner has already read this explanation, nearly word for word, and it did not settle their "
+                     "question. Explain it another way: reuse none of its sentences and not its example. Start from a small case with "
+                     "numbers they can check, a table of values, or a picture in words, and let the reason come out of that. Keep it "
+                     "correct and under 180 words, and do not mention an earlier explanation being repeated. Reply with the explanation only."}],
+                    task="explain")
+            except (HTTPException, OSError):
+                fresh = None
+            if isinstance(fresh, str) and fresh.strip() and len(fresh) <= 100000 and told_before(fresh, read) < told_before(answer, read):
+                answer = fresh
         # Round 28's tutor gave -3/4 for the power -3/2, called decay concave down and 6.001 very close to 0.
         faults = reply_faults(question, answer, model_reply)
         if faults:
@@ -194,6 +236,11 @@ def explain_router(connect, authorised, model_reply, model_reply_stream=None):
             if isinstance(own, str) and own.strip():
                 payload["worked_first"] = own.strip()[:4000]
 
+        read = [row[2], *(r[1] for r in replies)]
+        if _STUCK.search(body.question):
+            payload["instruction_for_this_question"] = ("The learner says the explanation they have read did not make sense. Do not use its sentences or "
+                                                        "its example again: explain the reason another way, from a small case with numbers they can check.")
+
         def keep(answer):
             """Save the reply with its question; one that cannot be saved is still given to the learner."""
             try:
@@ -234,7 +281,7 @@ def explain_router(connect, authorised, model_reply, model_reply_stream=None):
                     for chunk in model_reply_stream("education", messages, task="explain"):
                         said += json.loads(chunk[5:]).get("text", "")
                         yield chunk
-                    checked = _checked(body.question, messages, said) if said.strip() else said
+                    checked = _checked(body.question, messages, said, read) if said.strip() else said
                     # An app from before replace shows the checked reply under the first one.
                     if checked != said and replace:
                         yield f"data: {json.dumps({'replace': checked})}\n\n"
@@ -251,7 +298,7 @@ def explain_router(connect, authorised, model_reply, model_reply_stream=None):
         answer = model_reply("education", messages, task="explain")
         if not isinstance(answer, str) or not answer.strip() or len(answer) > 100000:
             raise HTTPException(502, "Model returned an invalid or oversized explanation")
-        answer = _checked(body.question, messages, answer)
+        answer = _checked(body.question, messages, answer, read)
         keep(answer)
         note_id = _save_note(topic_id, answer) if body.save_to_notes else None
         return {"lesson_id": lesson_id, "explanation": answer, "status": "draft", "note_id": note_id,

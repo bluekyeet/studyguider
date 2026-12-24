@@ -511,6 +511,7 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
                 WHERE l.topic_id = %s ORDER BY q.asked_at DESC, q.id DESC LIMIT 12""", (topic_id,)).fetchall()
         # Round 32's algebra explained -5 times -2 on four days running, though it was told not to repeat an answer.
         from lesson_quality import already_answered
+        ever_asked = [r[0] for r in asked]
         asked = [r for r in asked if not already_answered(r[0], [s[0] for s in shown if len(s) > 1 and s[1] > r[1]])]
         replies = [{"question": r[0], "reply": r[2][:1500]} for r in asked if len(r) > 2 and r[2] and r[1] == asked[0][1]]
         review_focus = [{"question": row[0][:1000], "concept": row[1], "predicted_recall": row[2],
@@ -635,7 +636,8 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
                        "do not explain again a question an earlier lesson already answered. "
                        # Round 31's learner saw that day 3 was wrong about t = 0, the tutor agreed, and day 4 talked of "domain
                        # constraints" without saying so.
-                       "tutor_replies are what the tutor answered: work each out again yourself before relying on it. When a question "
+                       "tutor_replies are what the tutor answered, and the learner has read them: never paste one in. Answer in under 80 words, in new "
+                       "words, with another example or picture than the reply's, then use it. Work each out again yourself before relying on it. When a question "
                        "or reply shows that an earlier lesson was wrong, say so plainly in one sentence (\"The last lesson said ... "
                        "That was wrong: ...\"), only when an earlier lesson really says it (a learner's own slip or misreading is a "
                        "common mix-up, never the lesson's mistake), give the right result with its reason, and use it in this lesson; never answer such a "
@@ -687,6 +689,8 @@ def lesson_router(connect, authorised, model_reply, search_resources, topic_stan
         latest = [r[0] for r in asked if r[1] == asked[0][1]] if asked else []
         lesson, review, review_status = review_and_revise(lesson, evidence, model_reply, report, [r[0] for r in shown], beyond, latest,
                                                           faults=lambda text: lesson_faults(text, model_reply, seen))
+        from lesson_quality import drop_false_asked
+        lesson = drop_false_asked(lesson, ever_asked)
         report("saving", "Saving")
         with connect() as db:
             if body._schedule_run is not None:

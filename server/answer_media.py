@@ -214,6 +214,49 @@ def verdict(feedback):
     return found[1].lower().replace("partially", "partly") if found else ""
 
 
+def _plain_words(text):
+    return re.findall(r"[a-z0-9]+", (text or "").lower())
+
+
+def same_statement(quoted, correction):
+    """Whether a correction says what the quoted words already say: the same words in the same order, six or more of them."""
+    first, second = _plain_words(quoted), _plain_words(correction)
+    short, long = sorted((first, second), key=len)
+    return len(short) >= 6 and len(short) >= 0.8 * len(long) and f" {' '.join(short)} " in f" {' '.join(long)} "
+
+
+def empty_correction(feedback, answer):
+    """The learner's words a marker calls wrong and then gives back unchanged as the correction, or "". Round 33's learner wrote
+    "weight adds to the centripetal force at the top and opposes it at the bottom", was told "This is the wrong way round" and to
+    "correct your explanation so that weight adds to the centripetal force at the top and opposes it at the bottom"."""
+    quotes = re.findall(r"[\"“]([^\"“”\n]{20,400})[\"”]", feedback or "")
+    said = " ".join(_plain_words(answer))
+    rest = re.sub(r"[\"“][^\"“”\n]{20,400}[\"”]", "|", feedback or "")
+    for quote in quotes:
+        words = " ".join(_plain_words(quote))
+        if len(words.split()) < 6 or words not in said:
+            continue
+        for sentence in re.split(r"(?<=[.!?])\s+|\n|\|", rest):
+            given = re.search(r"(?i)\b(?:correct|revise|change|rewrite|fix|rework|update)\b[^.\n]{0,60}?\b(?:so that|to (?:say|state|read|explain)(?: that)?)\s+(.+)"
+                              r"|\b(?:it should (?:be|say|read)|should (?:say|state|read)(?: that)?)\W+(.+)", sentence)
+            if given and same_statement(quote, given[1] or given[2]):
+                return quote.strip()
+    return ""
+
+
+def overruled(found, feedback):
+    """Feedback that still begins Correct over a slip the code found, with one verdict on it, not two (round 33 showed both)."""
+    rest = re.sub(r"(?i)^\W*(?:your answer is\W*)?correct\b[\s.!:*_]*", "", feedback)
+    return "**Partly correct.** Checking your working found an error: " + " ".join(found) + ("\n\n**The rest of your answer:** " + rest if rest.strip() else "")
+
+
+# Round 33's right 6r^2/5 was marked down because "rationalising the denominator midway introduced an unnecessary step compared to
+# the lesson's method", after the marker's own recomputation gave the learner's value.
+_ONLY_STYLE = re.compile(r"(?i)\bunnecessary (?:extra )?step\b|\bcompared (?:to|with) the lesson['’]s (?:method|approach)\b|"
+                         r"\b(?:while|although|though) (?:this|it|your \w+) (?:\w+ )?(?:evaluates? to|equals?|gives?|is (?:equal|equivalent|correct|right))\b|"
+                         r"\bdiffer\w* from the lesson['’]s (?:method|approach)\b")
+
+
 _LEAK = re.compile(r"(?i)\b(?:automated|automatic|code)[ -](?:code )?(?:notes?|checks?|checker)\b|\bfalse alarm\b|\berrors_found_by_code\b")
 
 
@@ -327,7 +370,8 @@ def second_marks(reply, answer):
         return None
     said = _words(answer)
     false = [{key: str(t.get(key) or "") for key in ("learner", "test", "correct")} for t in tested
-             if t.get("true") is False and _words(str(t["learner"]))[:60] in said]
+             if t.get("true") is False and _words(str(t["learner"]))[:60] in said
+             and not same_statement(str(t["learner"]), str(t.get("correct") or ""))]
     # A part no words can be quoted for is missing, whatever the marker says of it.
     unquoted = [str(p.get("part")) for p in data.get("asked") or [] if isinstance(p, dict) and p.get("part") and not _words(str(p.get("answered_by") or ""))]
     return {"solution": str(data.get("solution") or ""), "false": false, "missing": [str(m) for m in data.get("missing") or [] if m] or unquoted}
@@ -463,7 +507,7 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
                  "is wrong, so the answer is not correct. Rewrite the feedback, starting with partly correct or incorrect, and "
                  "explain the error and what it changes later in the working."}], "lesson-answer-check", image) or reply
             if called_correct(reply):
-                reply = "**Partly correct.** Checking your working found an error: " + " ".join(found) + "\n\n" + reply
+                reply = overruled(found, reply)
         # Round 20's marker began "Correct" over a "What is missing or wrong" that gave -1/(6t^4) for the learner's -1/(6t^2).
         fault = named_fault(reply)
         if called_correct(reply) and fault:
@@ -529,7 +573,17 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
                      "first, then reply with the final feedback only: the verdict, what is right, what is missing or wrong, and the "
                      "next step, with no rechecking in it, written to the learner as you."}], "lesson-answer-check", image) or reply
             if found and called_correct(reply):
-                reply = "**Partly correct.** Checking your working found an error: " + " ".join(found) + "\n\n" + reply
+                reply = overruled(found, reply)
+        if not found and verdict(reply) == "partly correct" and _ONLY_STYLE.search(reply):
+            again = model_mark(model_reply, model_reply_vision, "education", messages + [
+                {"role": "assistant", "content": reply},
+                {"role": "user", "content": "Part of what you mark down is a right step done another way than the lesson. A different valid "
+                 "method, an extra step or another form of the same value is never an error, unless the question asks for that method or "
+                 "form. Drop each such fault. If a false step or a part the question asks for is still missing, keep Partly correct for "
+                 "that alone; otherwise rewrite the feedback starting with Correct. Reply with the final feedback only, written to the "
+                 "learner as you."}], "lesson-answer-check", image)
+            if isinstance(again, str) and verdict(again) and not draft_feedback(again):
+                reply = again
         # Round 26 passed "Assertions are on by default in Java" and round 27 passed "Below 5 GB Company B is cheaper", the wrong
         # way round, and marked right roots down for the question's own wrong hint. A second marker, not shown the first
         # verdict, tests every statement; where the two disagree, the feedback is settled from its tests.
@@ -611,6 +665,16 @@ def media_router(connect, authorised, model_reply=None, model_reply_vision=None)
             if both and not draft_feedback(both[0]):
                 reply = ("**Partly correct.** What you wrote is right, but the question also asks for this, and your answer does not say it: "
                          + "; ".join(m.strip().rstrip(".")[:300] for m in both[:2]) + ".\n\n**Next step:** add a sentence or two on it, using the lesson.")
+        same = empty_correction(reply, payload["answer"])
+        if same and not called_correct(reply):
+            settled = model_mark(model_reply, model_reply_vision, "education-reviewer", messages + [
+                {"role": "assistant", "content": reply},
+                {"role": "user", "content": f"Your feedback calls these words of the learner's wrong: \"{same[:400]}\", and then gives the "
+                 "same statement back as the correction, so there is nothing to correct in them. Drop that fault and praise the statement "
+                 "instead. If no other fault is left, begin with Correct; otherwise begin with the verdict the other faults give. Reply with "
+                 "the final feedback only, written to the learner as you."}], "lesson-answer-check", image)
+            if isinstance(settled, str) and verdict(settled) and not draft_feedback(settled) and not empty_correction(settled, payload["answer"]):
+                reply = settled
         # Round 25's mechanics answer ended on the marker's own 1.82 x 10^3 m and was still called Incorrect.
         incorrect = re.match(r"\W*(?:your answer is\W*)?incorrect\b", reply, re.I)
         if incorrect and agree and all(agree.values()) and not found:

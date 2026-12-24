@@ -548,3 +548,33 @@ def test_a_slip_put_right_in_the_working_does_not_lower_the_mark():
     api = client(Images(), model_reply=reply, solution="Final answer: x = 13", second=found("121 - 48 = 73", "169", "Final answer: x = 13"))
     answer = "11^2 - 4(4)(-3) = 121 - 48 = 73\nHmm, the sign is wrong. Rechecking: 121 + 48 = 169\nFinal answer: x = 13"
     assert api.post("/lessons/1/check", json={"question": "Find x.", "answer": answer}).json()["feedback"].startswith("**Correct.**")
+
+
+def test_a_correction_that_repeats_the_learner_is_no_fault():
+    answer = ("In a vertical circle the tension is greatest at the bottom, because weight adds to the centripetal force at the top "
+              "and opposes it at the bottom. L = I w stays constant.")
+    feedback = ('**Partly correct**\n\nYou wrote that "...weight adds to the centripetal force at the top and opposes it at the bottom." '
+                "This is the wrong way round.\n\n**Next step:** Correct your explanation so that weight adds to the centripetal force at the "
+                "top and opposes it at the bottom.")
+    assert answer_media.empty_correction(feedback, answer)
+    other = feedback.replace("so that weight adds to the centripetal force at the top and opposes it at the bottom",
+                             "so that weight opposes the centripetal force at the top and adds to it at the bottom")
+    assert answer_media.empty_correction(other, answer) == ""
+    assert not answer_media.same_statement("increasing the spring constant makes the period longer", "increasing the spring constant makes the period shorter")
+
+
+def test_an_overruled_correct_shows_one_verdict():
+    text = answer_media.overruled(["2 + 2 = 5 is false: it comes to 4."], "**Correct.** \n\nEverything in your method is right.")
+    assert text.startswith("**Partly correct.**") and "**Correct" not in text and "Everything in your method" in text
+
+
+def test_a_right_step_done_another_way_is_no_fault():
+    asks = []
+
+    def reply(model, messages, task):
+        asks.append(messages[-1]["content"])
+        return "**Correct.** Well done." if "another way than the lesson" in asks[-1] else (
+            "**Partly correct**\n\nWhile this numerically evaluates to 6r^2/5, rationalising introduced an unnecessary step.")
+    api = client(Images(), model_reply=reply)
+    question = {"question": "Find the area in terms of r.", "answer": "Area = 30r^2/25 = 6r^2/5"}
+    assert api.post("/lessons/1/check", json=question).json()["feedback"].startswith("**Correct.**")

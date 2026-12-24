@@ -370,15 +370,24 @@ def _value_at(node, x):
     raise _Unsafe(type(node).__name__)
 
 
-def function_of_x(latex):
+_TYPED_DIVISOR = re.compile(r"/\s*(\d+\.?\d*\s*x(?:\s*\^\s*(?:\([^()]*\)|-?\d+\.?\d*))?)")      # "/ 2x", "/ 6x^2"
+
+
+def function_of_x(latex, divisor=None):
     """A function of x written in LaTeX ("e^{-2x}(4 - 4x)", "-\\frac{1}{x^2} + 6x^{-4}") as a parsed expression, or None when it
-    has anything else in it (another letter, a bracket it cannot read) or no x at all."""
+    has anything else in it (another letter, a bracket it cannot read) or no x at all. A typed "12x^2 / 2x" can mean 12x^2 over
+    2x or half of 12x^2 times x, so it is None as well unless divisor says which: "whole" for the first, "number" for the second."""
     text = plain(latex).replace("[", "(").replace("]", ")").replace("\\{", "(").replace("\\}", ")")
     text = re.sub(r"\\(ln|sin|cos|tan|exp)(?![A-Za-z])", r" \1 ", text)
     text = re.sub(r"(?<![A-Za-z])e\s*\^\s*\(", "exp(", text)
     text = re.sub(r"(?<![A-Za-z])e\s*\^\s*(x|\d)", r"exp(\1)", text)       # e^x; "e^2x" is e squared times x
     text = re.sub(r"(?<![A-Za-z])e(?![A-Za-z])", "exp(1)", text)
     text = re.sub(r"\b(ln|sin|cos|tan)\s+x(?![\w(^])", r"\1(x)", text)
+    if _TYPED_DIVISOR.search(text):
+        if divisor is None:
+            return None
+        if divisor == "whole":
+            text = _TYPED_DIVISOR.sub(r"/(\1)", text)
     tokens, position = [], 0
     while position < len(text.rstrip()):
         match = _X_TOKEN.match(text, position)
@@ -493,7 +502,7 @@ def derivative_problems(text):
     return problems
 
 
-def _in_one_letter(latex):
+def _in_one_letter(latex, divisor=None):
     """function_of_x for an expression in one letter, which need not be x: "\\frac{4t}{3t^2}" is read with t as x. None when it has
     two letters, a word, or no letter at all."""
     bare = re.sub(r"\\[A-Za-z]+|\b(?:exp|ln|sin|cos|tan|sqrt)\b", " ", latex)
@@ -501,7 +510,7 @@ def _in_one_letter(latex):
     if len(letters) != 1 or re.search(r"[A-Za-z]{2,}", bare):
         return None
     letter = letters.pop()
-    return function_of_x(latex if letter == "x" else re.sub(r"(?<![\\A-Za-z])" + letter + r"(?![A-Za-z])", "x", latex)), letter
+    return function_of_x(latex if letter == "x" else re.sub(r"(?<![\\A-Za-z])" + letter + r"(?![A-Za-z])", "x", latex), divisor), letter
 
 
 def chain_problems(text):
@@ -524,12 +533,17 @@ def chain_problems(text):
                         r"[A-Za-z](?:_\{?\w+\}?)?|[A-Za-z]'*\([A-Za-z]\)|d\^?2?[A-Za-z]/d[A-Za-z]\^?2?|\\d?frac\{d(?:\^\{?2\}?)?[A-Za-z]\}\{d[A-Za-z](?:\^\{?2\}?)?\}", name)):
                     continue
                 for before, after in zip(pieces[1:], pieces[2:]):
-                    first, second = _in_one_letter(before), _in_one_letter(after)
-                    if not first or not second or first[0] is None or second[0] is None or first[1] != second[1]:
-                        continue
-                    pairs = [(_at(first[0], x), _at(second[0], x)) for x in _SAMPLES]
-                    pairs = [(a, b) for a, b in pairs if a is not None and b is not None]
-                    if len(pairs) >= 3 and sum(abs(a - b) > 1e-6 * max(1.0, abs(a)) for a, b in pairs) * 2 > len(pairs):
+                    # Round 33's learner typed "12t^2 / 2t = 6t", which is right, and lost the mark to the other reading of "/ 2t".
+                    # The step is wrong only when it is wrong however it is read.
+                    wrong = []
+                    for one, other in ((a, b) for a in ("whole", "number") for b in ("whole", "number")):
+                        first, second = _in_one_letter(before, one), _in_one_letter(after, other)
+                        if not first or not second or first[0] is None or second[0] is None or first[1] != second[1]:
+                            break
+                        pairs = [(_at(first[0], x), _at(second[0], x)) for x in _SAMPLES]
+                        pairs = [(a, b) for a, b in pairs if a is not None and b is not None]
+                        wrong.append(len(pairs) >= 3 and sum(abs(a - b) > 1e-6 * max(1.0, abs(a)) for a, b in pairs) * 2 > len(pairs))
+                    if wrong and all(wrong):
                         problems.append({"claim": f"{before.strip()} = {after.strip()}", "computed": None, "stated": None,
                                          "message": f"The working states ${before.strip()} = {after.strip()}$, but the two sides are "
                                                     f"not equal: they give different values for the same {first[1]}."})
@@ -700,7 +714,8 @@ def rearrange_problems(text):
                         and _one_term_changed(last[1], difference, names):
                     problems.append({"claim": f"{last[2]} -> {equation.strip()}", "computed": None, "stated": None,
                                      "message": f"The working rearranges ${last[2]}$ as ${equation.strip()}$, but they are not "
-                                                f"the same equation: a term changed when it was moved across."})
+                                                f"the same equation: a term changed when it was moved across.",
+                                     "right": last[1]})
                 # An equation already "= 0" (a factor, a second equation) is not one whose terms are then moved.
                 last = (names, difference, equation.strip()) if sides[1].strip() != "0" else None
     return problems
@@ -816,6 +831,93 @@ def solve_problems(text):
                                      "message": f"The working takes ${before[2]}$ to ${left} = {right}$, but the first gives "
                                                 f"${found[1]} = {_number(before[0])}$ and the second ${found[1]} = {_number(last[0])}$."})
     return problems
+
+
+def _equations_to_zero(text):
+    """Each "polynomial = 0" in $...$, as (its left side, where it starts, where it ends)."""
+    for match in re.finditer(r"\$\$?([^$]+)\$\$?", text or ""):
+        pieces = re.sub(r"\\[,;:! ]", " ", match[1]).split("=")
+        if len(pieces) == 2 and pieces[1].strip() == "0" and _polynomial_letters(pieces[0]):
+            yield pieces[0].strip(), match.start(), match.end()
+
+
+def _same_equation(first, second):
+    """Whether "first = 0" and "second = 0" are the same equation in one letter: one is a constant times the other."""
+    trees = [function_of_x(first), function_of_x(second)]
+    if None in trees:
+        return False
+    pairs = [(_at(trees[0], x), _at(trees[1], x)) for x in _SAMPLES]
+    ratios = [b / a for a, b in pairs if a is not None and b is not None and abs(a) > 1e-6]
+    return len(ratios) >= 3 and abs(ratios[0]) > 1e-6 and max(ratios) - min(ratios) <= 1e-6 * max(1.0, abs(ratios[0]))
+
+
+def _rearranged_later(problem, text):
+    """True when the learner goes on to the right form of an equation first rearranged wrongly: round 33's wrote 3x^2 - 15x - 12 = 0,
+    "but the roots came out messy, so I rechecked the signs", then 3x^2 - 15x + 12 = 0, and was marked down for the first try."""
+    wrong = problem["claim"].split(" -> ")[-1].split("=")[0].strip()
+    right, seen = problem.get("right"), False
+    for side, _, _ in _equations_to_zero(text):
+        if right and seen and _same_equation(right, side):
+            return True
+        seen = seen or side == wrong
+    return False
+
+
+def collect_problems(text):
+    """Like terms added wrongly in an equation: round 33's learner wrote "x^2 - 6x + 6 + 1 = 0, which I wrote as x^2 - 6x + 5 = 0"
+    and was marked correct. Compared only when the first has two plain numbers to add and the next equation follows directly."""
+    problems, found = [], list(_equations_to_zero(text))
+    for (before, _, end), (after, start, _) in zip(found, found[1:]):
+        between = text[end:start]
+        plain_numbers = re.findall(r"(?:^|[+\-])\s*\d+(?:\.\d+)?\s*(?=$|[+\-])", before)
+        if len(plain_numbers) >= 2 and "(" not in before and "(" not in after and len(between) < 60 and "\n" not in between.strip() \
+                and re.search(r"[A-Za-z]\s*\^", after) and not _same_equation(before, after) \
+                and _one_term_changed(before, after, _polynomial_letters(before)):
+            problems.append({"claim": f"{before} -> {after}", "computed": None, "stated": None, "right": before,
+                             "message": f"The working goes from ${before} = 0$ to ${after} = 0$, but they are not the same equation: "
+                                        f"the plain numbers were added wrongly."})
+    return problems
+
+
+def point_problems(question, answer):
+    """A final point that is not on a graph the question gives: round 33's learner gave (1, 0) and (5, 4) for where y = x^2 - 5x + 6
+    meets y = x - 1, and was marked correct. Whole-number points only, since a rounded one never fits exactly."""
+    if not re.search(r"(?i)simultaneous|intersect|\bmeets?\b", question or ""):
+        return []
+    sides = []
+    for math_text in re.findall(r"\$\$?([^$]+)\$\$?", question):
+        pieces = math_text.split("=")
+        if len(pieces) == 2 and all(re.fullmatch(r"\s*-?\s*\d+(?:\.\d+)?\s*", p) or set(_polynomial_letters(p) or "?") <= {"x", "y"} for p in pieces) \
+                and re.search(r"y", math_text) and re.search(r"x", math_text):
+            sides.append((math_text.strip(), f"({pieces[0]}) - ({pieces[1]})"))
+    final = re.split(r"(?i)\bfinal answer\b", answer or "")
+    if len(sides) != 2 or len(final) < 2:
+        return []
+    for x, y in re.findall(r"\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)", final[-1]):
+        for equation, difference in sides:
+            tree = _with_values(f"{difference} + 0x", ["x", "y"], [int(y)])
+            off = _at(tree, int(x)) if tree is not None else None
+            if off is not None and abs(off) > 1e-6:
+                return [{"claim": f"({x}, {y})", "computed": None, "stated": None,
+                         "message": f"The final point $({x}, {y})$ does not fit ${equation}$: putting $x = {x}$ and $y = {y}$ in does "
+                                    f"not make the two sides equal, so a step before it is wrong."}]
+    return []
+
+
+def code_problems(answer):
+    """A JUnit test that cannot run: round 33's learner left @Test off one test and its import out of another, and both were marked
+    correct. An answer that shows no import lines is a part of a file, so a missing import is not held against it."""
+    text, problems = answer or "", []
+    if not re.search(r"\bassert(?:Equals|True|False|Throws|NotNull|Null|ArrayEquals|All)\s*\(", text) or not re.search(r"\bvoid\s+\w+\s*\(", text):
+        return []
+    imports = re.findall(r"\bimport\s+(?:static\s+)?org\.junit[\w.*]*", text)
+    if re.search(r"@Test\b", text) and imports and not any(re.search(r"org\.junit(?:\.jupiter\.api)?\.(?:Test\b|\*)", i) for i in imports if "static" not in i):
+        problems.append("The test class uses @Test but never imports it (import org.junit.jupiter.api.Test;), so it does not compile.")
+    if imports and not re.search(r"@(?:\w*Test|TestFactory)\b", text):
+        name = re.search(r"\bvoid\s+(?!main\b)(\w+)\s*\([^)]*\)\s*(?:throws\s+\w+\s*)?\{[^{}]*?\bassert", text)
+        if name:
+            problems.append(f"The method {name[1]} has no @Test above it, so JUnit never runs it and it checks nothing.")
+    return [{"claim": message, "computed": None, "stated": None, "message": message} for message in problems]
 
 
 def factor_problems(text):
@@ -1067,6 +1169,9 @@ def answer_problems(question, answer):
     typed = typed_maths(kept)
     problems = arithmetic_problems((question or "") + "\n" + typed) + solve_problems((question or "") + "\n" + typed)
     problems += stationary_problems(typed) + bracket_problems(typed)
+    whole = typed_maths(answer or "")
+    problems = [p for p in problems if not (p.get("right") and _rearranged_later(p, whole))]
+    problems += [p for p in collect_problems(typed) if not _rearranged_later(p, whole)] + point_problems(question, answer) + code_problems(answer)
     # Round 23's learner wrote "I worked (-2)^2 as -4 here" and carried the -4 on: a value worked as another is a claim too.
     for match in re.finditer(r"(?i)\b(?:worked(?: out)?|took|calculated|used)\s+([\d(][^\s,;$]*)\s+as\s+(-?\d+(?:\.\d+)?)\b", typed):
         computed = evaluate(plain(match[1]))

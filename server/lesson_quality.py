@@ -83,7 +83,7 @@ _WRAPPED_CITATIONS = re.compile(r"\(\s*((?:\[[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}
 _MATH_ID = re.compile(r"\$\s*([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\s*\$")
 # Round 27's day 3 l2algebra cited "(Resource: uuid, p. 2)" and the app showed "(Resource: , p. 2)".
 # Round 28 cited "(evidence ID: uuid, page 1)" the same way, up to eight times a lesson.
-_NAMED_ID = re.compile(r"\b(?:resource|source|evidence)(?:\s+id)?\s*:?\s*`?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})`?", re.I)
+_NAMED_ID = re.compile(r"\b(?:resource|source|evidence)(?:[\s_]*ids?)?\s*:?\s*`?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})`?", re.I)
 
 
 def collapse_citations(text):
@@ -731,7 +731,8 @@ def repeat_issues(text, earlier=(), questions=()):
     # The repeats come first, or a long list cut short can leave out the very problem the reviser has to replace.
     repeated = sorted(lesson_problems(text) & seen)
     avoid = ", ".join(f"${p}$" for p in (repeated + sorted(seen - set(repeated)))[:30])
-    issues = [f"${p}${where(p)} was already worked or set in an earlier lesson; replace it with a fresh problem the learner "
+    issues = unsolvable_issues(text, earlier)
+    issues += [f"${p}${where(p)} was already worked or set in an earlier lesson; replace it with a fresh problem the learner "
               f"has not met, choosing new numbers yourself rather than a common textbook example. Earlier lessons already "
               f"used {avoid}." for p in repeated[:6]]   # round 26's fourth repeat, past the first three, was never named
     # Round 19 set the same off-by-one loop on programming days 1, 3 and 4, each time under new names and numbers.
@@ -883,7 +884,92 @@ def _tidy(lesson):
     # Round 28's day 2 programming headed each question twice: "### Your Turn 1", a blank line, "### Your Turn 1".
     lesson = re.sub(r"(?m)^(#{1,4} [^\n]+)\n(?:[ \t]*\n)*(?=\1[ \t]*$)", "", lesson)
     lesson = renumber_sections(strip_heading_numbers(strip_grade_tags(collapse_general_knowledge(collapse_citations(strip_contamination(undouble(lesson)))))))
-    return fix_line_numbers(fix_exponential_words(drop_solved_formulae(drop_number_marks(lesson))))
+    return fix_line_numbers(fix_exponential_words(drop_solved_formulae(drop_number_marks(drop_labels(lesson)))))
+
+
+_OUTCOME_TAG = re.compile(r"[ \t]*(?:\(|\[)?\b(?:Practi[sc]es|Covers|Addresses|Targets|Assesses) (?:learning )?outcomes? LO\s?\d+(?:\s*(?:,|and)\s*LO\s?\d+)*\.?(?:\)|\])?", re.I)
+_ASKED_TAG = re.compile(r"[ \t]*\[(?:Learner|Student)(?:'s|’s)? question[^\[\]\n]*\]", re.I)
+
+
+def drop_labels(text):
+    """The prose without the course's own labels. Round 33's programming ended every Your Turn "Practises outcome LO1.", its
+    differentiation quoted "[Learner question: ...]" in brackets, a graphs title said "Excellence-level", and \\" was shown as written."""
+    out = []
+    for piece in re.split(r"(```.*?```|`[^`\n]*`)", text, flags=re.S):
+        if not piece.startswith("`"):
+            piece = _ASKED_TAG.sub("", _OUTCOME_TAG.sub("", piece)).replace('\\"', '"')
+            piece = re.sub(r"\b" + _GRADE + r"[- ]level (\w)", lambda m: m[1].upper() if m.start() and piece[max(0, m.start() - 2):m.start()] == ": " else m[1], piece)
+        out.append(piece)
+    return "".join(out)
+
+
+_SMALL_NUMBERS = "zero one two three four five six seven eight nine ten".split()
+
+
+def drop_false_asked(text, questions):
+    """A lesson without "You asked ..." sentences about something the learner never asked: round 33's day 4 l2algebra said "You asked how
+    logarithmic properties work when splitting $\\log_b 75$" to a learner who had asked about a quarter circle and a bracket."""
+    # A shared number counts as much as a shared word, and one of either is enough to keep the sentence.
+    words = lambda s: ({re.sub(r"(?:ing|ed|es|s|ly)$", "", w) if len(w) > 4 else w for w in re.findall(r"[a-z]{3,}", re.sub(r"\\[a-z]+", " ", s.lower()))} - _STOP - {
+        "you", "ask", "also", "how", "why", "what", "when", "whether", "which", "does", "work", "the", "like", "and", "question", "earlier"}
+        | set(re.findall(r"\d+(?:\.\d+)?", s)) | {str(n) for n, w in enumerate(_SMALL_NUMBERS) if re.search(rf"(?i)\b{w}\b", s)})
+    known = [words(q) for q in questions]
+
+    def keep(m):
+        wanted = words(m["what"])
+        return m[0] if not wanted or any(wanted & k for k in known) else m["lead"]
+    return re.sub(r"(?m)(?P<lead>^|(?<=[.!?] ))You (?:also )?asked (?P<what>(?:[^.!?\n$]|\$[^$\n]*\$|\.(?=\d))+)[.!?](?:[ \t]+|$)", keep, text)
+
+
+def _quadratic(tree):
+    """(a, b, c) of a parsed function of x that is a x^2 + b x + c, or None."""
+    from mathcheck import _at
+    values = [_at(tree, x) for x in (0, 1, -1, 2, 3)]
+    if None in values:
+        return None
+    c, a, b = values[0], (values[1] + values[2]) / 2 - values[0], (values[1] - values[2]) / 2
+    return (a, b, c) if all(abs(a * x * x + b * x + c - v) < 1e-6 for x, v in ((2, values[3]), (3, values[4]))) else None
+
+
+def unsolvable_issues(text, earlier=()):
+    """A Your Turn whose quadratic has no whole or fraction roots in a course that has only taught factorising. Round 33's algebra set
+    y = x^2 - 5x + 6 with y = x - 1, which is x^2 - 6x + 7 = 0."""
+    from mathcheck import function_of_x
+    if any(re.search(r"(?i)quadratic formula|complet(?:e|ing) the square|\\sqrt\{\s*b\^2", lesson) for lesson in (text, *earlier)):
+        return []
+    issues = []
+    for heading, body in _problem_sections(text):
+        if not re.match(r"(?i)your\s+turn", heading):
+            continue
+        task = re.split(r"(?i)relevant formula", body, maxsplit=1)[0]
+        if not re.search(r"(?i)\bsolve\b|\bintersect|\bfind\b[^.]*\b(?:roots?|solutions?|points?)\b", task):
+            continue
+        sides, found = [], []
+        for maths in re.findall(r"(?<!\$)\$([^$\n]+)\$", task):
+            parts = maths.split("=")
+            if len(parts) != 2:
+                continue
+            if re.fullmatch(r"\s*y\s*", parts[0]):
+                sides.append(function_of_x(parts[1]))
+            else:
+                left, right = function_of_x(parts[0]), function_of_x(parts[1] + " + 0x")
+                if left and right:
+                    found.append((left, right))
+        if len(sides) == 2 and all(sides):
+            found.append(tuple(sides))
+        for left, right in found:
+            one, two = _quadratic(left), _quadratic(right)
+            if not one or not two:
+                continue
+            a, b, c = (p - q for p, q in zip(one, two))
+            square = b * b - 4 * a * c
+            if abs(a) < 1e-9 or any(abs(v * 12 - round(v * 12)) > 1e-6 for v in (a, b, c)):
+                continue
+            root = round((max(square, 0) * 144) ** 0.5)
+            if square < 0 or abs(root * root - square * 144) > 1e-6:
+                issues.append(f"{heading.strip()} comes to ${a:g}x^2 {b:+g}x {c:+g} = 0$, which has no whole-number or fraction roots, so it cannot be "
+                              "solved by factorising, the only method taught. Change its numbers so that it factorises, and check by solving it.")
+    return issues
 
 
 def drop_number_marks(text):
@@ -945,6 +1031,11 @@ def fix_line_numbers(text):
                 return str(where[0])
             return said
         about = _FAILED_AT.sub(lambda f: f[1] + f[2] + f[3] + failed(f, 0, f[2], f[4]), about)
+        # Valgrind names the line that asked for the memory: round 33's report said line 6 for a malloc on line 5.
+        asks = [n for n, line in enumerate(lines, 1) if re.search(r"\b[mc]alloc\s*\(", line)]
+        if len(asks) == 1:
+            about = re.sub(r"(\b(?:malloc|calloc) \([^\n]*\n[^\n]*\bby 0x\w+: \w+ \([^:\n()]+:)(\d+)(\))",
+                           lambda f: f[1] + (moved.setdefault(int(f[2]), asks[0]) and str(asks[0]) if int(f[2]) != asks[0] else f[2]) + f[3], about)
         about = _GLIBC_AT.sub(lambda f: f[1] + failed(f, 0, f[4], f[2]) + f[3] + f[4] + f[5], about)
         prose = _mask_code(about)
         # The trace names lines by quoting them; when all that can be placed are out by the same amount, so are the rest.

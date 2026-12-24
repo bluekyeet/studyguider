@@ -278,3 +278,11 @@ def test_doubled_backslashes_are_undone_but_rows_keep_theirs():
     assert tidy_reply(r"So $\\frac{dx}{dt} = 2$ and $$\\sqrt{-4}$$") == r"So $\frac{dx}{dt} = 2$ and $$\sqrt{-4}$$"
     for kept in (r"$$\begin{aligned}a &= 1\\b &= 2\end{aligned}$$", r"$$x = 1\\y = 2$$", r"$\frac{1}{2}$"):
         assert tidy_reply(kept) == kept
+
+
+def test_an_explanation_already_read_is_found():
+    from explain import _STUCK, told_before
+    old = "If two numbers multiply to give zero then at least one of the two numbers must itself be zero, so set each bracket to zero."
+    assert told_before(old, [old]) == 1.0
+    assert told_before("Try it with small numbers first: 3 times 4 is 12, 3 times 1 is 3, and only 3 times nothing gives nothing at all.", [old]) == 0
+    assert _STUCK.search("I still don't get why each bracket is zero") and not _STUCK.search("Why is each bracket zero?")
