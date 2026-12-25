@@ -381,6 +381,18 @@ class NoteEdit(Note):
     original_content: str = Field(min_length=1, max_length=50000)
 
 
+def gateway_error(exc, key=""):
+    """What went wrong with a gateway call, for the usage log. The gateway answers a used-up quota with a plain 503 and says so only
+    in the body: on 25 December 2026 the log showed "503 Service Unavailable" for hours, and it read as an outage."""
+    said = str(exc)
+    if isinstance(exc, urllib.error.HTTPError):
+        try:
+            said += ": " + " ".join(exc.read(2000).decode("utf-8", errors="replace").split())
+        except Exception:
+            pass
+    return (said.replace(key, "[key]") if key else said)[:500]
+
+
 def _gateway_request(model, messages, task, timeout=120):
     base = os.environ.get("ROUTER_BASE_URL", "").rstrip("/")
     key = os.environ.get("ROUTER_API_KEY", "")
@@ -412,7 +424,7 @@ def _gateway_request(model, messages, task, timeout=120):
     except HTTPException:
         raise
     except Exception as exc:
-        log_run(task, model, sum(len(str(m.get("content", ""))) for m in messages), 0, "error", str(exc)[:500], None, None)
+        log_run(task, model, sum(len(str(m.get("content", ""))) for m in messages), 0, "error", gateway_error(exc, key), None, None)
         raise HTTPException(502, "Model gateway failed or returned an invalid response")
 
 

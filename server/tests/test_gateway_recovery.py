@@ -57,3 +57,13 @@ def test_reviewer_outage_preserves_exact_draft_and_can_be_retried(monkeypatch):
         lambda *args, **kwargs: '{"pass":true,"issues":[]}')
     assert recovered == draft and status == "passed"
     assert json.loads(review) == {"pass": True, "issues": []}
+
+
+def test_a_used_up_quota_is_named_in_the_log():
+    import io
+    import urllib.error
+    from app import gateway_error
+    body = b'{"error":{"message":"[429]: You exceeded your current quota. key sk-abc"}}'
+    said = gateway_error(urllib.error.HTTPError("http://x", 503, "Service Unavailable", {}, io.BytesIO(body)), "sk-abc")
+    assert "503" in said and "exceeded your current quota" in said and "sk-abc" not in said
+    assert gateway_error(TimeoutError("The read operation timed out")) == "The read operation timed out"
